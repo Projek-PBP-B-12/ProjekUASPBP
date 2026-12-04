@@ -74,6 +74,23 @@ class PilihanPenawaran {
   final String nama;
 }
 
+enum KategoriPenawaran {
+  serealia('GRAIN', 'Roti & serealia'),
+  sayuran('VEGETABLE', 'Sayuran'),
+  minuman('BEVERAGE', 'Minuman'),
+  buah('FRUIT', 'Buah'),
+  daging('MEAT', 'Daging'),
+  hasilLaut('SEAFOOD', 'Hasil laut'),
+  produkSusu('DAIRY', 'Produk susu'),
+  camilan('SNACK', 'Camilan'),
+  lainnya('OTHER', 'Lainnya');
+
+  const KategoriPenawaran(this.kode, this.label);
+
+  final String kode;
+  final String label;
+}
+
 enum HasilPenawaran {
   dibuat('Penawaran diterbitkan.'),
   diubah('Perubahan penawaran disimpan.'),

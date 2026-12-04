@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../models/penawaran.dart';
@@ -19,8 +21,14 @@ class PapanBerbagi extends StatefulWidget {
 }
 
 class _PapanBerbagiState extends State<PapanBerbagi> {
+  static const _jedaPencarian = Duration(milliseconds: 350);
   late final SharedPostApi _api = widget.api ?? SharedPostApi();
+  final _kolomCari = TextEditingController();
   final _penawaran = <int, Penawaran>{};
+  Timer? _jedaMuat;
+  String _kataKunci = '';
+  KategoriPenawaran? _kategori;
+  bool _milikSaya = false;
   HalamanPenawaran? _halaman;
   bool _memuat = false;
   String? _pesanGagal;
@@ -33,18 +41,23 @@ class _PapanBerbagiState extends State<PapanBerbagi> {
     _muat();
   }
 
-  Future<void> _muat({
-    bool lanjutan = false,
-    bool setelahPerubahan = false,
-  }) async {
+  @override
+  void dispose() {
+    _jedaMuat?.cancel();
+    _kolomCari.dispose();
+    super.dispose();
+  }
+
+  Future<void> _muat({bool lanjutan = false, bool mulaiUlang = false}) async {
     final nomorHalaman = lanjutan ? _halaman?.halamanBerikutnya : 1;
-    if ((_memuat && !setelahPerubahan) || nomorHalaman == null) return;
+    if ((_memuat && !mulaiUlang) || nomorHalaman == null) return;
+    _jedaMuat?.cancel();
     final permintaan = ++_nomorMuat;
 
     setState(() {
       _memuat = true;
       _pesanGagal = null;
-      if (setelahPerubahan) {
+      if (mulaiUlang) {
         _halaman = null;
         _penawaran.clear();
       }
@@ -53,6 +66,9 @@ class _PapanBerbagiState extends State<PapanBerbagi> {
     try {
       final hasil = await _api.daftar(
         halaman: nomorHalaman,
+        kataKunci: _kataKunci,
+        kategori: _kategori,
+        milikSaya: _milikSaya,
         pinSebelumnya: lanjutan ? _halaman?.pin : null,
       );
       if (!mounted || permintaan != _nomorMuat) return;
@@ -76,6 +92,41 @@ class _PapanBerbagiState extends State<PapanBerbagi> {
     }
   }
 
+  void _ubahPencarian(String nilai) {
+    final kataKunci = nilai.trim();
+    if (kataKunci == _kataKunci) return;
+    _kataKunci = kataKunci;
+    _jedaMuat?.cancel();
+
+    if (_kataKunci.isEmpty) {
+      _muat(mulaiUlang: true);
+      return;
+    }
+
+    // Batalkan hasil yang sedang dimuat segera, termasuk selama jeda mengetik.
+    _nomorMuat++;
+    setState(() {
+      _memuat = true;
+      _pesanGagal = null;
+      _halaman = null;
+      _penawaran.clear();
+    });
+    _jedaMuat = Timer(_jedaPencarian, () => _muat(mulaiUlang: true));
+  }
+
+  void _pilihKategori(KategoriPenawaran? kategori) {
+    if (_kategori == kategori) return;
+    _kategori = kategori;
+    _muat(mulaiUlang: true);
+  }
+
+  void _pilihTab(int indeks) {
+    final milikSaya = indeks == 1;
+    if (_milikSaya == milikSaya) return;
+    _milikSaya = milikSaya;
+    _muat(mulaiUlang: true);
+  }
+
   Future<void> _bukaDetail(Penawaran penawaran) => _bukaHalaman(
     (context) =>
         DetailPenawaran(api: _api, ringkasan: penawaran, userId: widget.userId),
@@ -91,7 +142,7 @@ class _PapanBerbagiState extends State<PapanBerbagi> {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text(hasil.pesan)));
-    await _muat(setelahPerubahan: true);
+    await _muat(mulaiUlang: true);
   }
 
   @override
@@ -180,7 +231,9 @@ class _PapanBerbagiState extends State<PapanBerbagi> {
           label: const Text('Buat Penawaran'),
         ),
       ),
-      const SizedBox(height: 24),
+      const SizedBox(height: 16),
+      _filterPenawaran(),
+      const SizedBox(height: 16),
       if (_halaman case final halaman?) ...[
         Row(
           children: [
@@ -196,6 +249,106 @@ class _PapanBerbagiState extends State<PapanBerbagi> {
       ],
     ],
   );
+
+  Widget _filterPenawaran() => Column(
+    children: [
+      TextField(
+        key: const ValueKey('cari-penawaran'),
+        controller: _kolomCari,
+        textInputAction: TextInputAction.search,
+        onChanged: _ubahPencarian,
+        onSubmitted: (_) {
+          if (_jedaMuat?.isActive ?? false) _muat(mulaiUlang: true);
+        },
+        style: const TextStyle(fontSize: 14, color: GayaBerbagi.teks),
+        decoration: InputDecoration(
+          hintText: 'Cari makanan atau lokasi…',
+          hintStyle: const TextStyle(color: GayaBerbagi.sekunder),
+          filled: true,
+          fillColor: Colors.white,
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 12,
+            vertical: 12,
+          ),
+          border: const OutlineInputBorder(
+            borderRadius: BorderRadius.all(Radius.circular(8)),
+          ),
+          enabledBorder: const OutlineInputBorder(
+            borderSide: BorderSide(color: GayaBerbagi.garis),
+            borderRadius: BorderRadius.all(Radius.circular(8)),
+          ),
+          focusedBorder: const OutlineInputBorder(
+            borderSide: BorderSide(color: GayaBerbagi.utama, width: 2),
+            borderRadius: BorderRadius.all(Radius.circular(8)),
+          ),
+          suffixIcon: _kataKunci.isEmpty
+              ? null
+              : IconButton(
+                  icon: const Icon(Icons.close),
+                  tooltip: 'Hapus pencarian',
+                  onPressed: () {
+                    _kolomCari.clear();
+                    _ubahPencarian('');
+                  },
+                ),
+        ),
+      ),
+      const SizedBox(height: 12),
+      SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          children: [
+            _chipKategori(null),
+            for (final kategori in KategoriPenawaran.values) ...[
+              const SizedBox(width: 8),
+              _chipKategori(kategori),
+            ],
+          ],
+        ),
+      ),
+      const SizedBox(height: 8),
+      DefaultTabController(
+        length: 2,
+        initialIndex: _milikSaya ? 1 : 0,
+        child: TabBar(
+          onTap: _pilihTab,
+          labelStyle: const TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+          ),
+          labelColor: GayaBerbagi.utama,
+          unselectedLabelColor: GayaBerbagi.sekunder,
+          indicatorColor: GayaBerbagi.utama,
+          indicatorSize: TabBarIndicatorSize.tab,
+          dividerColor: GayaBerbagi.garis,
+          labelPadding: const EdgeInsets.symmetric(horizontal: 4),
+          tabs: const [
+            Tab(child: Text('Semua Penawaran', textAlign: TextAlign.center)),
+            Tab(child: Text('Penawaran Saya', textAlign: TextAlign.center)),
+          ],
+        ),
+      ),
+    ],
+  );
+
+  Widget _chipKategori(KategoriPenawaran? kategori) {
+    final dipilih = _kategori == kategori;
+    return ChoiceChip(
+      label: Text(kategori?.label ?? 'Semua'),
+      labelStyle: TextStyle(
+        fontSize: 13,
+        fontWeight: FontWeight.w600,
+        color: dipilih ? Colors.white : GayaBerbagi.sekunder,
+      ),
+      selected: dipilih,
+      selectedColor: GayaBerbagi.utama,
+      backgroundColor: Colors.white,
+      shape: const StadiumBorder(),
+      side: BorderSide(color: dipilih ? GayaBerbagi.utama : GayaBerbagi.garis),
+      showCheckmark: false,
+      onSelected: (_) => _pilihKategori(kategori),
+    );
+  }
 
   Widget _bagianBawah() {
     if (_pesanGagal case final pesan?) {
@@ -216,7 +369,12 @@ class _PapanBerbagiState extends State<PapanBerbagi> {
       );
     }
     if (_penawaran.isEmpty) {
-      return const PesanBerbagi(pesan: 'Belum ada penawaran aktif.');
+      final pesan = _kataKunci.isNotEmpty || _kategori != null
+          ? 'Tidak ada penawaran yang cocok.'
+          : _milikSaya
+          ? 'Belum ada penawaran aktif milikmu.'
+          : 'Belum ada penawaran aktif.';
+      return PesanBerbagi(pesan: pesan);
     }
     if (_halaman?.halamanBerikutnya != null) {
       return OutlinedButton(

@@ -23,18 +23,33 @@ class SharedPostApi {
 
   Future<HalamanPenawaran> daftar({
     int halaman = 1,
+    String kataKunci = '',
+    KategoriPenawaran? kategori,
+    bool milikSaya = false,
     Map<int, PinPenawaran>? pinSebelumnya,
   }) async {
-    final data = await _request('/api/posts/', query: {'page': '$halaman'});
+    final pencarian = kataKunci.trim();
+    final data = await _request(
+      '/api/posts/',
+      query: {
+        'page': '$halaman',
+        if (pencarian.isNotEmpty) 'search': pencarian,
+        if (kategori != null) 'category': kategori.kode,
+        if (milikSaya) 'mine': '1',
+      },
+    );
     if (data is! Map<String, dynamic> ||
         data['results'] is! List ||
         data['count'] is! int) {
       throw const SharedPostException('Daftar penawaran tidak bisa dibaca.');
     }
 
-    final pin = pinSebelumnya ?? await _pinOpsional();
+    final hasil = data['results'] as List;
+    final pin =
+        pinSebelumnya ??
+        (hasil.isEmpty ? const <int, PinPenawaran>{} : await _pinOpsional());
     final daftar = <Penawaran>[];
-    for (final item in data['results'] as List) {
+    for (final item in hasil) {
       final id = item is Map<String, dynamic> ? item['id'] : null;
       daftar.add(_parsePenawaran(item, pin[id]));
     }
