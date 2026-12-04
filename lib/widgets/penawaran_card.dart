@@ -47,10 +47,12 @@ class PenawaranCard extends StatelessWidget {
     super.key,
     required this.penawaran,
     required this.onOpen,
+    this.milikSendiri = false,
   });
 
   final Penawaran penawaran;
   final VoidCallback onOpen;
+  final bool milikSendiri;
 
   @override
   Widget build(BuildContext context) {
@@ -82,6 +84,20 @@ class PenawaranCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          if (milikSendiri)
+            const ColoredBox(
+              color: Color(0xFFE1F1EF),
+              child: SizedBox(
+                width: double.infinity,
+                child: Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  child: Text(
+                    'Penawaran Saya',
+                    style: TextStyle(color: GayaBerbagi.utama),
+                  ),
+                ),
+              ),
+            ),
           AspectRatio(
             aspectRatio: 342 / 144,
             child: foto == null
@@ -164,7 +180,7 @@ class PenawaranCard extends StatelessWidget {
                     FilledButton(
                       onPressed: onOpen,
                       style: GayaBerbagi.tombol,
-                      child: const Text('Klaim'),
+                      child: Text(milikSendiri ? 'Kelola' : 'Klaim'),
                     ),
                   ],
                 ),

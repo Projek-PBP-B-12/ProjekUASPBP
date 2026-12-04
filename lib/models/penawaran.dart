@@ -7,6 +7,8 @@ class Penawaran {
     required this.petunjuk,
     required this.kedaluwarsa,
     required this.aktif,
+    this.pemilikId,
+    this.lokasiId,
     this.pin,
   });
 
@@ -16,6 +18,8 @@ class Penawaran {
   final String petunjuk;
   final DateTime kedaluwarsa;
   final bool aktif;
+  final int? pemilikId;
+  final int? lokasiId;
   final PinPenawaran? pin;
 
   bool get tersedia {
@@ -56,9 +60,29 @@ class Penawaran {
       petunjuk: petunjuk,
       kedaluwarsa: kedaluwarsa,
       aktif: aktif,
+      pemilikId: json['owner'] is int ? json['owner'] as int : null,
+      lokasiId: json['location'] is int ? json['location'] as int : null,
       pin: pin,
     );
   }
+}
+
+class PilihanPenawaran {
+  const PilihanPenawaran(this.id, this.nama);
+
+  final int id;
+  final String nama;
+}
+
+enum HasilPenawaran {
+  dibuat('Penawaran diterbitkan.'),
+  diubah('Perubahan penawaran disimpan.'),
+  dihapus('Penawaran dihapus.'),
+  diambil('Penawaran ditandai sudah diambil.');
+
+  const HasilPenawaran(this.pesan);
+
+  final String pesan;
 }
 
 /// Informasi tampilan opsional dari endpoint pin publik, tanpa koordinat.

@@ -6,11 +6,13 @@ import '../widgets/left_drawer.dart';
 import '../widgets/main_app_bar.dart';
 import '../widgets/penawaran_card.dart';
 import 'detail_penawaran.dart';
+import 'form_penawaran.dart';
 
 class PapanBerbagi extends StatefulWidget {
-  const PapanBerbagi({super.key, this.api});
+  const PapanBerbagi({super.key, this.api, this.userId});
 
   final SharedPostApi? api;
+  final int? userId;
 
   @override
   State<PapanBerbagi> createState() => _PapanBerbagiState();
@@ -23,6 +25,7 @@ class _PapanBerbagiState extends State<PapanBerbagi> {
   bool _memuat = false;
   String? _pesanGagal;
   bool _gagalMuatLanjutan = false;
+  int _nomorMuat = 0;
 
   @override
   void initState() {
@@ -30,13 +33,21 @@ class _PapanBerbagiState extends State<PapanBerbagi> {
     _muat();
   }
 
-  Future<void> _muat({bool lanjutan = false}) async {
+  Future<void> _muat({
+    bool lanjutan = false,
+    bool setelahPerubahan = false,
+  }) async {
     final nomorHalaman = lanjutan ? _halaman?.halamanBerikutnya : 1;
-    if (_memuat || nomorHalaman == null) return;
+    if ((_memuat && !setelahPerubahan) || nomorHalaman == null) return;
+    final permintaan = ++_nomorMuat;
 
     setState(() {
       _memuat = true;
       _pesanGagal = null;
+      if (setelahPerubahan) {
+        _halaman = null;
+        _penawaran.clear();
+      }
     });
 
     try {
@@ -44,7 +55,7 @@ class _PapanBerbagiState extends State<PapanBerbagi> {
         halaman: nomorHalaman,
         pinSebelumnya: lanjutan ? _halaman?.pin : null,
       );
-      if (!mounted) return;
+      if (!mounted || permintaan != _nomorMuat) return;
       setState(() {
         if (!lanjutan) _penawaran.clear();
         for (final penawaran in hasil.penawaran) {
@@ -53,22 +64,34 @@ class _PapanBerbagiState extends State<PapanBerbagi> {
         _halaman = hasil;
       });
     } on SharedPostException catch (error) {
-      if (!mounted) return;
+      if (!mounted || permintaan != _nomorMuat) return;
       setState(() {
         _pesanGagal = error.pesan;
         _gagalMuatLanjutan = lanjutan;
       });
     } finally {
-      if (mounted) setState(() => _memuat = false);
+      if (mounted && permintaan == _nomorMuat) {
+        setState(() => _memuat = false);
+      }
     }
   }
 
-  void _bukaDetail(Penawaran penawaran) {
-    Navigator.of(context).push<void>(
-      MaterialPageRoute(
-        builder: (context) => DetailPenawaran(api: _api, ringkasan: penawaran),
-      ),
-    );
+  Future<void> _bukaDetail(Penawaran penawaran) => _bukaHalaman(
+    (context) =>
+        DetailPenawaran(api: _api, ringkasan: penawaran, userId: widget.userId),
+  );
+
+  Future<void> _bukaForm() =>
+      _bukaHalaman((context) => FormPenawaran(api: _api));
+
+  Future<void> _bukaHalaman(WidgetBuilder builder) async {
+    final hasil = await Navigator.of(context)
+        .push<HasilPenawaran>(MaterialPageRoute(builder: builder));
+    if (!mounted || hasil == null) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(hasil.pesan)));
+    await _muat(setelahPerubahan: true);
   }
 
   @override
@@ -126,6 +149,9 @@ class _PapanBerbagiState extends State<PapanBerbagi> {
                   ? const SizedBox.shrink()
                   : PenawaranCard(
                       penawaran: penawaran[indeks],
+                      milikSendiri:
+                          widget.userId != null &&
+                          widget.userId == penawaran[indeks].pemilikId,
                       onOpen: () => _bukaDetail(penawaran[indeks]),
                     ),
             ),
@@ -143,6 +169,16 @@ class _PapanBerbagiState extends State<PapanBerbagi> {
       const Text(
         'Temukan makanan gratis yang masih layak di area sekitarmu.',
         style: TextStyle(color: GayaBerbagi.sekunder, height: 1.5),
+      ),
+      const SizedBox(height: 16),
+      SizedBox(
+        width: double.infinity,
+        child: FilledButton.icon(
+          onPressed: _bukaForm,
+          style: GayaBerbagi.tombol,
+          icon: const Icon(Icons.add),
+          label: const Text('Buat Penawaran'),
+        ),
       ),
       const SizedBox(height: 24),
       if (_halaman case final halaman?) ...[
