@@ -91,6 +91,28 @@ enum KategoriPenawaran {
   final String label;
 }
 
+enum RadiusPenawaran {
+  semua(null, 'Semua area'),
+  satu(1, 'Radius 1 km'),
+  dua(2, 'Radius 2 km'),
+  lima(5, 'Radius 5 km'),
+  sepuluh(10, 'Radius 10 km');
+
+  const RadiusPenawaran(this.batasKm, this.label);
+
+  final int? batasKm;
+  final String label;
+}
+
+enum UrutanPenawaran {
+  terbaru('Terbaru'),
+  terdekat('Terdekat');
+
+  const UrutanPenawaran(this.label);
+
+  final String label;
+}
+
 enum HasilPenawaran {
   dibuat('Penawaran diterbitkan.'),
   diubah('Perubahan penawaran disimpan.'),
@@ -142,4 +164,6 @@ class HalamanPenawaran {
   final int jumlah;
   final int? halamanBerikutnya;
   final Map<int, PinPenawaran> pin;
+
+  bool get jarakTersedia => pin.values.any((lokasi) => lokasi.jarakKm != null);
 }

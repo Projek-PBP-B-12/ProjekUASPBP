@@ -26,40 +26,99 @@ class SharedPostApi {
     String kataKunci = '',
     KategoriPenawaran? kategori,
     bool milikSaya = false,
+    RadiusPenawaran radius = RadiusPenawaran.semua,
+    UrutanPenawaran urutan = UrutanPenawaran.terbaru,
     Map<int, PinPenawaran>? pinSebelumnya,
+    bool Function()? masihAktif,
   }) async {
     final pencarian = kataKunci.trim();
-    final data = await _request(
-      '/api/posts/',
-      query: {
-        'page': '$halaman',
-        if (pencarian.isNotEmpty) 'search': pencarian,
-        if (kategori != null) 'category': kategori.kode,
-        if (milikSaya) 'mine': '1',
-      },
-    );
-    if (data is! Map<String, dynamic> ||
-        data['results'] is! List ||
-        data['count'] is! int) {
-      throw const SharedPostException('Daftar penawaran tidak bisa dibaca.');
+    final filter = {
+      if (pencarian.isNotEmpty) 'search': pencarian,
+      if (kategori != null) 'category': kategori.kode,
+      if (milikSaya) 'mine': '1',
+    };
+    final pertama = await _halamanDaftar(halaman, filter);
+    final pin = pinSebelumnya ?? await _pinOpsional();
+    final batasKm = radius.batasKm;
+    final urutJarak = urutan == UrutanPenawaran.terdekat;
+    final daftar = _lengkapiPenawaran(pertama.item, pin).toList();
+
+    if ((batasKm == null && !urutJarak) ||
+        !pin.values.any((lokasi) => lokasi.jarakKm != null)) {
+      return HalamanPenawaran(
+        penawaran: daftar,
+        jumlah: pertama.jumlah,
+        halamanBerikutnya: pertama.berikutnya,
+        pin: pin,
+      );
     }
 
-    final hasil = data['results'] as List;
-    final pin =
-        pinSebelumnya ??
-        (hasil.isEmpty ? const <int, PinPenawaran>{} : await _pinOpsional());
-    final daftar = <Penawaran>[];
-    for (final item in hasil) {
-      final id = item is Map<String, dynamic> ? item['id'] : null;
-      daftar.add(_parsePenawaran(item, pin[id]));
+    // Halaman dari Django masih diurutkan berdasarkan tanggal, jadi radius
+    // dan urutan jarak harus diterapkan setelah seluruh hasil diambil.
+    final unik = {for (final penawaran in daftar) penawaran.id: penawaran};
+    var berikutnya = pertama.berikutnya;
+    while (berikutnya != null && (masihAktif?.call() ?? true)) {
+      final lanjutan = await _halamanDaftar(berikutnya, filter);
+      for (final penawaran in _lengkapiPenawaran(lanjutan.item, pin)) {
+        unik[penawaran.id] = penawaran;
+      }
+      berikutnya = lanjutan.berikutnya;
     }
 
+    final dalamRadius = batasKm == null
+        ? unik.values
+        : unik.values.where((penawaran) {
+            final jarak = penawaran.pin?.jarakKm;
+            return jarak != null && jarak <= batasKm;
+          });
+    final hasil = dalamRadius.indexed.toList();
+    if (urutJarak) {
+      hasil.sort((a, b) {
+        final jarakA = a.$2.pin?.jarakKm ?? double.infinity;
+        final jarakB = b.$2.pin?.jarakKm ?? double.infinity;
+        final perbandingan = jarakA.compareTo(jarakB);
+        return perbandingan == 0 ? a.$1.compareTo(b.$1) : perbandingan;
+      });
+    }
     return HalamanPenawaran(
-      penawaran: daftar,
-      jumlah: data['count'] as int,
-      halamanBerikutnya: _halamanBerikutnya(data['next'], halaman),
+      penawaran: hasil.map((pasangan) => pasangan.$2).toList(),
+      jumlah: hasil.length,
+      halamanBerikutnya: null,
       pin: pin,
     );
+  }
+
+  Future<({List<Object?> item, int jumlah, int? berikutnya})> _halamanDaftar(
+    int halaman,
+    Map<String, String> filter,
+  ) async {
+    final data = await _request(
+      '/api/posts/',
+      query: {'page': '$halaman', ...filter},
+    );
+    if (data is! Map<String, dynamic>) {
+      throw const SharedPostException('Daftar penawaran tidak bisa dibaca.');
+    }
+    final item = data['results'];
+    final jumlah = data['count'];
+    if (item is! List<Object?> || jumlah is! int) {
+      throw const SharedPostException('Daftar penawaran tidak bisa dibaca.');
+    }
+    return (
+      item: item,
+      jumlah: jumlah,
+      berikutnya: _halamanBerikutnya(data['next'], halaman),
+    );
+  }
+
+  Iterable<Penawaran> _lengkapiPenawaran(
+    List<Object?> hasil,
+    Map<int, PinPenawaran> pin,
+  ) sync* {
+    for (final item in hasil) {
+      final id = item is Map<String, dynamic> ? item['id'] : null;
+      yield _parsePenawaran(item, pin[id]);
+    }
   }
 
   Future<Penawaran> detail(int id, {PinPenawaran? pin}) async {

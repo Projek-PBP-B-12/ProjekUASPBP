@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:projekuaspbp/models/penawaran.dart';
 import 'package:projekuaspbp/screens/papan_berbagi.dart';
 import 'package:projekuaspbp/services/shared_post_api.dart';
 
@@ -24,6 +25,129 @@ http.Response jsonResponse(Object isi, [int status = 200]) => http.Response(
 );
 
 void main() {
+  test(
+    'radius dan Terdekat memperhitungkan penawaran dari seluruh halaman',
+    () async {
+      final halamanDiminta = <String>[];
+      var pinDiminta = 0;
+      final api = SharedPostApi(
+        client: MockClient((request) async {
+          if (request.url.path == '/api/locations/pins/') {
+            pinDiminta++;
+            return jsonResponse([
+              {'id': 1, 'distance_km': 4.5},
+              {'id': 2, 'distance_km': 1.8},
+              {'id': 3, 'distance_km': 0.6},
+              {'id': 4, 'distance_km': 2.0},
+              {'id': 5, 'distance_km': null},
+              {'id': 6, 'distance_km': 1.8},
+            ]);
+          }
+          final query = request.url.queryParameters;
+          expect(query['search'], 'sayur');
+          expect(query['category'], 'VEGETABLE');
+          expect(query['mine'], '1');
+          final halaman = query['page']!;
+          halamanDiminta.add(halaman);
+          final ids = halaman == '1' ? [1, 2] : [3, 4, 5, 6];
+          return jsonResponse({
+            'count': 6,
+            'next': halaman == '1' ? '/api/posts/?page=2' : null,
+            'results': [
+              for (final id in ids)
+                penawaran(id, 'Sayur $id', 'Ambil di lobi.'),
+            ],
+          });
+        }),
+      );
+
+      final hasil = await api.daftar(
+        kataKunci: 'sayur',
+        kategori: KategoriPenawaran.sayuran,
+        milikSaya: true,
+        radius: RadiusPenawaran.dua,
+        urutan: UrutanPenawaran.terdekat,
+      );
+      expect(halamanDiminta, ['1', '2']);
+      expect(pinDiminta, 1);
+      expect(hasil.jarakTersedia, isTrue);
+      expect(hasil.penawaran.map((item) => item.id), [3, 2, 6, 4]);
+      expect(hasil.jumlah, 4);
+      expect(hasil.halamanBerikutnya, isNull);
+
+      final semua = await api.daftar(
+        kataKunci: 'sayur',
+        kategori: KategoriPenawaran.sayuran,
+        milikSaya: true,
+        urutan: UrutanPenawaran.terdekat,
+        pinSebelumnya: hasil.pin,
+      );
+      expect(semua.penawaran.map((item) => item.id), [3, 2, 6, 4, 1, 5]);
+      expect(pinDiminta, 1);
+    },
+  );
+
+  testWidgets(
+    'papan memakai 2 km lalu dapat menampilkan semua area dengan urutan Terbaru',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(600, 1100);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      final api = SharedPostApi(
+        client: MockClient((request) async {
+          if (request.url.path == '/api/locations/pins/') {
+            return jsonResponse([
+              {'id': 1, 'distance_km': 4.5},
+              {'id': 2, 'distance_km': 1.2},
+              {'id': 3, 'distance_km': 0.5},
+            ]);
+          }
+          return jsonResponse({
+            'count': 3,
+            'next': null,
+            'results': [
+              penawaran(1, 'Sup jauh', 'Ambil di lobi.'),
+              penawaran(2, 'Nasi sedang', 'Ambil di lobi.'),
+              penawaran(3, 'Roti dekat', 'Ambil di lobi.'),
+            ],
+          });
+        }),
+      );
+
+      await tester.pumpWidget(MaterialApp(home: PapanBerbagi(api: api)));
+      await tester.pumpAndSettle();
+      expect(find.text('Radius 2 km'), findsOneWidget);
+      expect(find.text('Terdekat'), findsOneWidget);
+      expect(find.text('2 penawaran aktif'), findsOneWidget);
+      expect(find.text('Sup jauh'), findsNothing);
+      expect(
+        tester.getTopLeft(find.text('Roti dekat')).dy,
+        lessThan(tester.getTopLeft(find.text('Nasi sedang')).dy),
+      );
+
+      await tester.tap(find.byKey(const ValueKey('urutan-penawaran')));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.widgetWithText(PopupMenuItem<UrutanPenawaran>, 'Terbaru'),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        tester.getTopLeft(find.text('Nasi sedang')).dy,
+        lessThan(tester.getTopLeft(find.text('Roti dekat')).dy),
+      );
+
+      await tester.tap(find.byKey(const ValueKey('radius-penawaran')));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.widgetWithText(PopupMenuItem<RadiusPenawaran>, 'Semua area'),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('3 penawaran aktif'), findsOneWidget);
+      expect(find.text('Sup jauh'), findsOneWidget);
+    },
+  );
+
   testWidgets(
     'pencarian menunda permintaan dan mengabaikan hasil yang terlambat',
     (tester) async {
@@ -158,7 +282,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Penawaran gagal dimuat.'), findsOneWidget);
       expect(find.text('Bayam saya'), findsOneWidget);
-      await tester.tap(find.text('Coba lagi'));
+      final cobaLagi = find.text('Coba lagi');
+      await tester.ensureVisible(cobaLagi);
+      await tester.pumpAndSettle();
+      await tester.tap(cobaLagi.hitTestable());
       await tester.pumpAndSettle();
       expect(permintaan.sublist(permintaan.length - 2), [
         {'page': '2', 'category': 'VEGETABLE', 'mine': '1'},
@@ -166,7 +293,10 @@ void main() {
       ]);
       expect(find.text('Kangkung saya'), findsOneWidget);
 
-      await tester.tap(find.widgetWithText(Tab, 'Semua Penawaran'));
+      final semuaPenawaran = find.widgetWithText(Tab, 'Semua Penawaran');
+      await tester.ensureVisible(semuaPenawaran);
+      await tester.pumpAndSettle();
+      await tester.tap(semuaPenawaran.hitTestable());
       await tester.pumpAndSettle();
       expect(permintaan.last, {'page': '1', 'category': 'VEGETABLE'});
       expect(find.text('Bayam tetangga'), findsOneWidget);
@@ -488,6 +618,12 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Roti gandum'), findsOneWidget);
       expect(find.text('Beji'), findsOneWidget);
+      expect(find.text('Semua area'), findsOneWidget);
+      expect(find.text('Terbaru'), findsOneWidget);
+      final tombolRadius = tester.widget<PopupMenuButton<RadiusPenawaran>>(
+        find.byKey(const ValueKey('radius-penawaran')),
+      );
+      expect(tombolRadius.enabled, isFalse);
       expect(jumlahRequest, 2);
     },
   );

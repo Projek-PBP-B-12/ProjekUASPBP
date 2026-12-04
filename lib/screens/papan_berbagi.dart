@@ -29,6 +29,9 @@ class _PapanBerbagiState extends State<PapanBerbagi> {
   String _kataKunci = '';
   KategoriPenawaran? _kategori;
   bool _milikSaya = false;
+  RadiusPenawaran _radius = RadiusPenawaran.dua;
+  UrutanPenawaran _urutan = UrutanPenawaran.terdekat;
+  bool _jarakTersedia = false;
   HalamanPenawaran? _halaman;
   bool _memuat = false;
   String? _pesanGagal;
@@ -69,7 +72,10 @@ class _PapanBerbagiState extends State<PapanBerbagi> {
         kataKunci: _kataKunci,
         kategori: _kategori,
         milikSaya: _milikSaya,
+        radius: _radius,
+        urutan: _urutan,
         pinSebelumnya: lanjutan ? _halaman?.pin : null,
+        masihAktif: () => mounted && permintaan == _nomorMuat,
       );
       if (!mounted || permintaan != _nomorMuat) return;
       setState(() {
@@ -78,6 +84,7 @@ class _PapanBerbagiState extends State<PapanBerbagi> {
           _penawaran[penawaran.id] = penawaran;
         }
         _halaman = hasil;
+        _jarakTersedia = hasil.jarakTersedia;
       });
     } on SharedPostException catch (error) {
       if (!mounted || permintaan != _nomorMuat) return;
@@ -103,7 +110,7 @@ class _PapanBerbagiState extends State<PapanBerbagi> {
       return;
     }
 
-    // Batalkan hasil yang sedang dimuat segera, termasuk selama jeda mengetik.
+    // Abaikan hasil permintaan sebelumnya sejak pengguna mulai mengetik.
     _nomorMuat++;
     setState(() {
       _memuat = true;
@@ -124,6 +131,18 @@ class _PapanBerbagiState extends State<PapanBerbagi> {
     final milikSaya = indeks == 1;
     if (_milikSaya == milikSaya) return;
     _milikSaya = milikSaya;
+    _muat(mulaiUlang: true);
+  }
+
+  void _pilihRadius(RadiusPenawaran nilai) {
+    if (_radius == nilai) return;
+    _radius = nilai;
+    _muat(mulaiUlang: true);
+  }
+
+  void _pilihUrutan(UrutanPenawaran nilai) {
+    if (_urutan == nilai) return;
+    _urutan = nilai;
     _muat(mulaiUlang: true);
   }
 
@@ -307,6 +326,8 @@ class _PapanBerbagiState extends State<PapanBerbagi> {
         ),
       ),
       const SizedBox(height: 8),
+      _kontrolJarak(),
+      const SizedBox(height: 8),
       DefaultTabController(
         length: 2,
         initialIndex: _milikSaya ? 1 : 0,
@@ -330,6 +351,100 @@ class _PapanBerbagiState extends State<PapanBerbagi> {
       ),
     ],
   );
+
+  Widget _kontrolJarak() {
+    final radius = _jarakTersedia ? _radius : RadiusPenawaran.semua;
+    final urutan = _jarakTersedia ? _urutan : UrutanPenawaran.terbaru;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: PopupMenuButton<RadiusPenawaran>(
+                key: const ValueKey('radius-penawaran'),
+                enabled: _jarakTersedia,
+                tooltip: 'Filter radius',
+                initialValue: radius,
+                onSelected: _pilihRadius,
+                itemBuilder: (context) => [
+                  for (final pilihan in RadiusPenawaran.values)
+                    PopupMenuItem(value: pilihan, child: Text(pilihan.label)),
+                ],
+                child: _tombolJarak(
+                  ikon: Icons.location_on_outlined,
+                  label: radius.label,
+                  disorot: radius != RadiusPenawaran.semua,
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: PopupMenuButton<UrutanPenawaran>(
+                key: const ValueKey('urutan-penawaran'),
+                enabled: _jarakTersedia,
+                tooltip: 'Urutkan penawaran',
+                initialValue: urutan,
+                onSelected: _pilihUrutan,
+                itemBuilder: (context) => [
+                  for (final pilihan in UrutanPenawaran.values)
+                    PopupMenuItem(value: pilihan, child: Text(pilihan.label)),
+                ],
+                child: _tombolJarak(ikon: Icons.swap_vert, label: urutan.label),
+              ),
+            ),
+          ],
+        ),
+        if (!_jarakTersedia && (_halaman?.jumlah ?? 0) > 0) ...[
+          const SizedBox(height: 6),
+          const Text(
+            'Jarak belum tersedia. Periksa lokasi bawaan di Profil.',
+            style: TextStyle(fontSize: 12, color: GayaBerbagi.sekunder),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _tombolJarak({
+    required IconData ikon,
+    required String label,
+    bool disorot = false,
+  }) {
+    final warna = _jarakTersedia ? GayaBerbagi.utama : GayaBerbagi.sekunder;
+    return Container(
+      constraints: const BoxConstraints(minHeight: 48),
+      alignment: Alignment.center,
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+      decoration: BoxDecoration(
+        color: disorot ? const Color(0xFFE1F1EF) : Colors.white,
+        border: Border.all(
+          color: disorot ? GayaBerbagi.utama : GayaBerbagi.garis,
+        ),
+        borderRadius: BorderRadius.circular(32),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(ikon, size: 16, color: warna),
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text(
+              label,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: warna,
+              ),
+            ),
+          ),
+          const SizedBox(width: 4),
+          Icon(Icons.keyboard_arrow_down, size: 16, color: warna),
+        ],
+      ),
+    );
+  }
 
   Widget _chipKategori(KategoriPenawaran? kategori) {
     final dipilih = _kategori == kategori;
@@ -369,7 +484,8 @@ class _PapanBerbagiState extends State<PapanBerbagi> {
       );
     }
     if (_penawaran.isEmpty) {
-      final pesan = _kataKunci.isNotEmpty || _kategori != null
+      final dalamRadius = _jarakTersedia && _radius != RadiusPenawaran.semua;
+      final pesan = _kataKunci.isNotEmpty || _kategori != null || dalamRadius
           ? 'Tidak ada penawaran yang cocok.'
           : _milikSaya
           ? 'Belum ada penawaran aktif milikmu.'
