@@ -1,0 +1,169 @@
+/// Data penawaran dari serializer SharedPost di Django.
+class Penawaran {
+  const Penawaran({
+    required this.id,
+    required this.namaMakanan,
+    required this.area,
+    required this.petunjuk,
+    required this.kedaluwarsa,
+    required this.aktif,
+    this.pemilikId,
+    this.lokasiId,
+    this.pin,
+  });
+
+  final int id;
+  final String namaMakanan;
+  final String area;
+  final String petunjuk;
+  final DateTime kedaluwarsa;
+  final bool aktif;
+  final int? pemilikId;
+  final int? lokasiId;
+  final PinPenawaran? pin;
+
+  bool get tersedia {
+    // Django menggunakan tanggal Asia/Jakarta untuk ketersediaan penawaran.
+    final sekarang = DateTime.now().toUtc().add(const Duration(hours: 7));
+    final hariIni = DateTime.utc(sekarang.year, sekarang.month, sekarang.day);
+    final batas = DateTime.utc(
+      kedaluwarsa.year,
+      kedaluwarsa.month,
+      kedaluwarsa.day,
+    );
+    return aktif && !batas.isBefore(hariIni);
+  }
+
+  factory Penawaran.fromJson(Map<String, dynamic> json, {PinPenawaran? pin}) {
+    final id = json['id'];
+    final nama = json['food_name'];
+    final area = json['area_name'];
+    final petunjuk = json['description'];
+    final tanggal = json['expiration_date'];
+    final aktif = json['is_active'];
+    final kedaluwarsa = tanggal is String ? DateTime.tryParse(tanggal) : null;
+
+    if (id is! int ||
+        id <= 0 ||
+        nama is! String ||
+        area is! String ||
+        petunjuk is! String ||
+        kedaluwarsa == null ||
+        aktif is! bool) {
+      throw const FormatException('Data penawaran tidak sesuai.');
+    }
+
+    return Penawaran(
+      id: id,
+      namaMakanan: nama,
+      area: area,
+      petunjuk: petunjuk,
+      kedaluwarsa: kedaluwarsa,
+      aktif: aktif,
+      pemilikId: json['owner'] is int ? json['owner'] as int : null,
+      lokasiId: json['location'] is int ? json['location'] as int : null,
+      pin: pin,
+    );
+  }
+}
+
+class PilihanPenawaran {
+  const PilihanPenawaran(this.id, this.nama);
+
+  final int id;
+  final String nama;
+}
+
+enum KategoriPenawaran {
+  serealia('GRAIN', 'Roti & serealia'),
+  sayuran('VEGETABLE', 'Sayuran'),
+  minuman('BEVERAGE', 'Minuman'),
+  buah('FRUIT', 'Buah'),
+  daging('MEAT', 'Daging'),
+  hasilLaut('SEAFOOD', 'Hasil laut'),
+  produkSusu('DAIRY', 'Produk susu'),
+  camilan('SNACK', 'Camilan'),
+  lainnya('OTHER', 'Lainnya');
+
+  const KategoriPenawaran(this.kode, this.label);
+
+  final String kode;
+  final String label;
+}
+
+enum RadiusPenawaran {
+  semua(null, 'Semua area'),
+  satu(1, 'Radius 1 km'),
+  dua(2, 'Radius 2 km'),
+  lima(5, 'Radius 5 km'),
+  sepuluh(10, 'Radius 10 km');
+
+  const RadiusPenawaran(this.batasKm, this.label);
+
+  final int? batasKm;
+  final String label;
+}
+
+enum UrutanPenawaran {
+  terbaru('Terbaru'),
+  terdekat('Terdekat');
+
+  const UrutanPenawaran(this.label);
+
+  final String label;
+}
+
+enum HasilPenawaran {
+  dibuat('Penawaran diterbitkan.'),
+  diubah('Perubahan penawaran disimpan.'),
+  dihapus('Penawaran dihapus.'),
+  diambil('Penawaran ditandai sudah diambil.');
+
+  const HasilPenawaran(this.pesan);
+
+  final String pesan;
+}
+
+/// Informasi tampilan opsional dari endpoint pin publik, tanpa koordinat.
+class PinPenawaran {
+  const PinPenawaran({this.kategori, this.foto, this.jarakKm});
+
+  final String? kategori;
+  final Uri? foto;
+  final double? jarakKm;
+
+  factory PinPenawaran.fromJson(Map<String, dynamic> json) {
+    final kategori = json['category'];
+    final url = json['photo_url'];
+    final foto = url is String ? Uri.tryParse(url) : null;
+    final jarak = json['distance_km'];
+    return PinPenawaran(
+      kategori: kategori is String && kategori.isNotEmpty ? kategori : null,
+      foto:
+          foto != null &&
+              foto.hasAuthority &&
+              (foto.scheme == 'https' || foto.scheme == 'http')
+          ? foto
+          : null,
+      jarakKm: jarak is num && jarak.isFinite && jarak >= 0
+          ? jarak.toDouble()
+          : null,
+    );
+  }
+}
+
+class HalamanPenawaran {
+  const HalamanPenawaran({
+    required this.penawaran,
+    required this.jumlah,
+    required this.halamanBerikutnya,
+    required this.pin,
+  });
+
+  final List<Penawaran> penawaran;
+  final int jumlah;
+  final int? halamanBerikutnya;
+  final Map<int, PinPenawaran> pin;
+
+  bool get jarakTersedia => pin.values.any((lokasi) => lokasi.jarakKm != null);
+}
