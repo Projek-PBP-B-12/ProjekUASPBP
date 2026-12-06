@@ -131,7 +131,7 @@ class StatusBadge extends StatelessWidget {
     );
   }
 
-  /// Creates a badge representing [EmailStatus] delivery state. TODO
+  /// Creates a badge representing [EmailStatus] delivery state.
   factory StatusBadge.fromEmailStatus(
     EmailStatus status, {
     Key? key,
