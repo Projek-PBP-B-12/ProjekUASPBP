@@ -106,7 +106,6 @@ class _NotifikasiState extends State<Notifikasi> {
           }
 
           // 4. Ada data: header + kartu notifikasi
-          // Sama seperti unread_count di views.py: filter(is_read=False).count()
           final jumlahBelumDibaca = daftar.where((n) => !n.isRead).length;
 
           return RefreshIndicator(
@@ -129,6 +128,12 @@ class _NotifikasiState extends State<Notifikasi> {
                   NotificationCard(notifikasi: notifikasi),
                   const SizedBox(height: AppSpacing.md),
                 ],
+                //catatan di bawah
+                const Text(
+                  'Status "Belum dibaca" menunjukkan pesan baru. '
+                  'Membuka pesan tidak mengubah status makanan.',
+                  style: TextStyle(fontSize: 12, color: Colors.black54),
+                ),
               ],
             ),
           );
