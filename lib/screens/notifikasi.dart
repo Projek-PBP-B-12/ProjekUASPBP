@@ -25,6 +25,7 @@ class Notifikasi extends StatefulWidget {
 class _NotifikasiState extends State<Notifikasi> {
   // Disimpan di sini agar data hanya diambil sekali, bukan setiap build().
   late Future<List<AppNotification>> _notifikasiFuture;
+  bool _hanyaBelumDibaca = false;
 
   @override
   void initState() {
@@ -107,7 +108,9 @@ class _NotifikasiState extends State<Notifikasi> {
 
           // 4. Ada data: header + kartu notifikasi
           final jumlahBelumDibaca = daftar.where((n) => !n.isRead).length;
-
+          final ditampilkan = _hanyaBelumDibaca
+              ? daftar.where((n) => !n.isRead).toList()
+              : daftar;
           return RefreshIndicator(
             onRefresh: _muatUlang,
             child: ListView(
@@ -124,7 +127,30 @@ class _NotifikasiState extends State<Notifikasi> {
                   ),
                 ),
                 const SizedBox(height: AppSpacing.lg),
-                for (final notifikasi in daftar) ...[
+                Wrap(
+                  spacing: AppSpacing.sm,
+                  children: [
+                    ChoiceChip(
+                      label: const Text('Semua'),
+                      selected: !_hanyaBelumDibaca,
+                      onSelected: (_) =>
+                          setState(() => _hanyaBelumDibaca = false),
+                    ),
+                    ChoiceChip(
+                      label: const Text('Belum dibaca'),
+                      selected: _hanyaBelumDibaca,
+                      onSelected: (_) =>
+                          setState(() => _hanyaBelumDibaca = true),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.md),
+                if (ditampilkan.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: AppSpacing.xxl),
+                    child: Center(child: Text('Semua pengingat sudah dibaca')),
+                  ),
+                for (final notifikasi in ditampilkan) ...[
                   NotificationCard(notifikasi: notifikasi),
                   const SizedBox(height: AppSpacing.md),
                 ],
