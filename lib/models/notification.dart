@@ -98,4 +98,20 @@ class AppNotification {
       emailStatus: EmailStatus.fromApiCode(json['email_status']?.toString()),
     );
   }
+
+  /// Membuat salinan dengan sebagian nilai diganti.
+  /// Dibutuhkan karena semua field `final` (tidak bisa diubah langsung).
+  AppNotification copyWith({bool? isRead}) {
+    return AppNotification(
+      id: id,
+      foodItemId: foodItemId,
+      title: title,
+      message: message,
+      isRead: isRead ?? this.isRead,
+      createdAt: createdAt,
+      reminderDays: reminderDays,
+      expiryDate: expiryDate,
+      emailStatus: emailStatus,
+    );
+  }
 }
