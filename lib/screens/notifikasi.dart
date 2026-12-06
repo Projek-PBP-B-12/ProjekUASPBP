@@ -27,6 +27,19 @@ class _NotifikasiState extends State<Notifikasi> {
   late Future<List<AppNotification>> _notifikasiFuture;
   bool _hanyaBelumDibaca = false;
 
+  // ID notifikasi yang sudah ditandai dibaca di HP.
+  // Sementara (belum ada login); nanti ditambah pemanggilan
+  // POST /api/notifications/{id}/read/ di _tandaiDibaca.
+  final Set<String> _dibacaLokal = {};
+  void _tandaiDibaca(AppNotification notifikasi) {
+    setState(() => _dibacaLokal.add(notifikasi.id));
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        const SnackBar(content: Text('Notifikasi ditandai sudah dibaca.')),
+      );
+  }
+
   @override
   void initState() {
     super.initState();
@@ -79,7 +92,12 @@ class _NotifikasiState extends State<Notifikasi> {
             );
           }
 
-          final daftar = snapshot.data ?? const <AppNotification>[];
+          final daftar = (snapshot.data ?? const <AppNotification>[])
+              .map(
+                (n) =>
+                    _dibacaLokal.contains(n.id) ? n.copyWith(isRead: true) : n,
+              )
+              .toList();
 
           // 3. Berhasil tapi kosong
           if (daftar.isEmpty) {
@@ -151,7 +169,10 @@ class _NotifikasiState extends State<Notifikasi> {
                     child: Center(child: Text('Semua pengingat sudah dibaca')),
                   ),
                 for (final notifikasi in ditampilkan) ...[
-                  NotificationCard(notifikasi: notifikasi),
+                  NotificationCard(
+                    notifikasi: notifikasi,
+                    onTandaiDibaca: () => _tandaiDibaca(notifikasi),
+                  ),
                   const SizedBox(height: AppSpacing.md),
                 ],
                 //catatan di bawah
