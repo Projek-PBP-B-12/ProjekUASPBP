@@ -8,6 +8,10 @@ import 'package:projekuaspbp/services/notification_dummy.dart';
 // Widget Imports
 import 'package:projekuaspbp/widgets/left_drawer.dart';
 import 'package:projekuaspbp/widgets/main_app_bar.dart';
+import 'package:projekuaspbp/widgets/notification_card.dart';
+
+//Theme Imports
+import 'package:projekuaspbp/theme/app_spacing.dart';
 
 class Notifikasi extends StatefulWidget {
   const Notifikasi({super.key});
@@ -99,22 +103,16 @@ class _NotifikasiState extends State<Notifikasi> {
             );
           }
 
-          // 4. Ada data: tampilkan daftar (sementara memakai ListTile)
+          // 4. Ada data: tampilkan kartu notifikasi
           return RefreshIndicator(
             onRefresh: _muatUlang,
-            child: ListView.builder(
-              padding: const EdgeInsets.all(16),
+            child: ListView.separated(
+              padding: AppSpacing.pagePadding,
               itemCount: daftar.length,
-              itemBuilder: (context, index) {
-                final notifikasi = daftar[index];
-                return ListTile(
-                  title: Text(notifikasi.title),
-                  subtitle: Text(notifikasi.categoryLabel),
-                  trailing: Text(
-                    notifikasi.isRead ? 'Sudah dibaca' : 'Belum dibaca',
-                  ),
-                );
-              },
+              separatorBuilder: (context, index) =>
+                  const SizedBox(height: AppSpacing.md),
+              itemBuilder: (context, index) =>
+                  NotificationCard(notifikasi: daftar[index]),
             ),
           );
         },
