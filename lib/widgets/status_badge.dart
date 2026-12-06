@@ -1,20 +1,13 @@
 import 'package:flutter/material.dart';
 
-//import '../models/app_notification.dart'; TODO
+import '../models/notification.dart';
 import '../models/food_item.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_theme.dart';
 
 /// Semantic color variants for [StatusBadge].
-enum StatusBadgeVariant {
-  safe,
-  warning,
-  danger,
-  info,
-  owner,
-  neutral,
-}
+enum StatusBadgeVariant { safe, warning, danger, info, owner, neutral }
 
 /// Compact pill badge communicating freshness, lifecycle, reminder, or email status.
 class StatusBadge extends StatelessWidget {
@@ -61,18 +54,15 @@ class StatusBadge extends StatelessWidget {
     bool compact = false,
   }) {
     final (variant, icon) = switch (status) {
-      FoodStatus.stored => (
-          StatusBadgeVariant.safe,
-          Icons.kitchen_outlined,
-        ),
+      FoodStatus.stored => (StatusBadgeVariant.safe, Icons.kitchen_outlined),
       FoodStatus.offered => (
-          StatusBadgeVariant.owner,
-          Icons.volunteer_activism_outlined,
-        ),
+        StatusBadgeVariant.owner,
+        Icons.volunteer_activism_outlined,
+      ),
       FoodStatus.consumed => (
-          StatusBadgeVariant.neutral,
-          Icons.check_circle_outline_rounded,
-        ),
+        StatusBadgeVariant.neutral,
+        Icons.check_circle_outline_rounded,
+      ),
     };
     return StatusBadge(
       key: key,
@@ -91,32 +81,32 @@ class StatusBadge extends StatelessWidget {
   }) {
     return switch (item.expirationState) {
       ExpirationState.consumed => StatusBadge(
-          key: key,
-          label: item.statusLabel,
-          variant: StatusBadgeVariant.neutral,
-          icon: Icons.check_circle_outline_rounded,
-          compact: compact,
-        ),
+        key: key,
+        label: item.statusLabel,
+        variant: StatusBadgeVariant.neutral,
+        icon: Icons.check_circle_outline_rounded,
+        compact: compact,
+      ),
       ExpirationState.expired => StatusBadge(
-          key: key,
-          label: item.statusLabel,
-          variant: StatusBadgeVariant.danger,
-          icon: Icons.error_outline_rounded,
-          compact: compact,
-        ),
+        key: key,
+        label: item.statusLabel,
+        variant: StatusBadgeVariant.danger,
+        icon: Icons.error_outline_rounded,
+        compact: compact,
+      ),
       ExpirationState.expiresToday => StatusBadge(
-          key: key,
-          label: item.statusLabel,
-          variant: StatusBadgeVariant.danger,
-          icon: Icons.priority_high_rounded,
-          compact: compact,
-        ),
+        key: key,
+        label: item.statusLabel,
+        variant: StatusBadgeVariant.danger,
+        icon: Icons.priority_high_rounded,
+        compact: compact,
+      ),
       ExpirationState.fresh => StatusBadge.fromUrgency(
-          item.urgency,
-          item.statusLabel,
-          key: key,
-          compact: compact,
-        ),
+        item.urgency,
+        item.statusLabel,
+        key: key,
+        compact: compact,
+      ),
     };
   }
 
@@ -143,30 +133,27 @@ class StatusBadge extends StatelessWidget {
 
   /// Creates a badge representing [EmailStatus] delivery state. TODO
   factory StatusBadge.fromEmailStatus(
-    //EmailStatus status,
-  {
+    EmailStatus status, {
     Key? key,
     bool compact = false,
   }) {
-    throw(UnimplementedError());
-    /*
     final (variant, icon) = switch (status) {
       EmailStatus.sent => (
-          StatusBadgeVariant.safe,
-          Icons.mark_email_read_outlined,
-        ),
+        StatusBadgeVariant.safe,
+        Icons.mark_email_read_outlined,
+      ),
       EmailStatus.pending || EmailStatus.sending => (
-          StatusBadgeVariant.warning,
-          Icons.schedule_send_outlined,
-        ),
+        StatusBadgeVariant.warning,
+        Icons.schedule_send_outlined,
+      ),
       EmailStatus.failed => (
-          StatusBadgeVariant.danger,
-          Icons.error_outline_rounded,
-        ),
+        StatusBadgeVariant.danger,
+        Icons.error_outline_rounded,
+      ),
       EmailStatus.skipped => (
-          StatusBadgeVariant.neutral,
-          Icons.mail_lock_outlined,
-        ),
+        StatusBadgeVariant.neutral,
+        Icons.mail_lock_outlined,
+      ),
     };
     return StatusBadge(
       key: key,
@@ -175,7 +162,6 @@ class StatusBadge extends StatelessWidget {
       icon: icon,
       compact: compact,
     );
-    */
   }
 
   final String label;
@@ -186,36 +172,28 @@ class StatusBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (Color bg, Color fg, Color? borderColor) = switch (variant) {
-      StatusBadgeVariant.safe => (
-          AppColors.olive,
-          AppColors.oliveDark,
-          null,
-        ),
+      StatusBadgeVariant.safe => (AppColors.olive, AppColors.oliveDark, null),
       StatusBadgeVariant.warning => (
-          AppColors.warningBg,
-          AppColors.warningFg,
-          null,
-        ),
+        AppColors.warningBg,
+        AppColors.warningFg,
+        null,
+      ),
       StatusBadgeVariant.danger => (
-          AppColors.dangerBg,
-          AppColors.dangerFg,
-          null,
-        ),
-      StatusBadgeVariant.info => (
-          AppColors.tealTint,
-          AppColors.teal,
-          null,
-        ),
+        AppColors.dangerBg,
+        AppColors.dangerFg,
+        null,
+      ),
+      StatusBadgeVariant.info => (AppColors.tealTint, AppColors.teal, null),
       StatusBadgeVariant.owner => (
-          AppColors.lime.withValues(alpha: 0.35),
-          AppColors.tealDeep,
-          AppColors.lime,
-        ),
+        AppColors.lime.withValues(alpha: 0.35),
+        AppColors.tealDeep,
+        AppColors.lime,
+      ),
       StatusBadgeVariant.neutral => (
-          AppColors.canvas,
-          AppColors.textSecondary,
-          AppColors.border,
-        ),
+        AppColors.canvas,
+        AppColors.textSecondary,
+        AppColors.border,
+      ),
     };
 
     return Container(
