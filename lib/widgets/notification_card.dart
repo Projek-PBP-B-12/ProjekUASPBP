@@ -8,10 +8,17 @@ import 'status_badge.dart';
 
 /// Kartu satu pengingat makanan.
 class NotificationCard extends StatelessWidget {
-  const NotificationCard({super.key, required this.notifikasi});
+  const NotificationCard({
+    super.key,
+    required this.notifikasi,
+    this.onTandaiDibaca,
+  });
 
   final AppNotification notifikasi;
 
+  /// Dipanggil saat tombol "Tandai sudah dibaca" ditekan.
+  /// Kalau null, tombol tidak ditampilkan.
+  final VoidCallback? onTandaiDibaca;
   @override
   Widget build(BuildContext context) {
     final belumDibaca = !notifikasi.isRead;
@@ -70,6 +77,19 @@ class NotificationCard extends StatelessWidget {
                 const Divider(height: 1),
                 const SizedBox(height: AppSpacing.md),
                 _bagianBawah(),
+                if (belumDibaca && onTandaiDibaca != null) ...[
+                  const SizedBox(height: AppSpacing.md),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: FilledButton(
+                      onPressed: onTandaiDibaca,
+                      style: FilledButton.styleFrom(
+                        backgroundColor: AppColors.teal,
+                      ),
+                      child: const Text('Tandai sudah dibaca'),
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
