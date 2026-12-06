@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../app_routes.dart';
 import '../models/penawaran.dart';
 import '../services/shared_post_api.dart';
 import '../widgets/left_drawer.dart';
@@ -11,10 +12,16 @@ import 'detail_penawaran.dart';
 import 'form_penawaran.dart';
 
 class PapanBerbagi extends StatefulWidget {
-  const PapanBerbagi({super.key, this.api, this.userId});
+  const PapanBerbagi({
+    super.key,
+    this.api,
+    this.userId,
+    this.onOpenMapForOffer,
+  });
 
   final SharedPostApi? api;
   final int? userId;
+  final OfferIdCallback? onOpenMapForOffer;
 
   @override
   State<PapanBerbagi> createState() => _PapanBerbagiState();
@@ -151,6 +158,7 @@ class _PapanBerbagiState extends State<PapanBerbagi> {
       api: _api,
       ringkasan: penawaran,
       userId: widget.userId,
+      onOpenMapForOffer: widget.onOpenMapForOffer,
       onTidakTersedia: () {
         if (mounted) _muat(mulaiUlang: true);
       },

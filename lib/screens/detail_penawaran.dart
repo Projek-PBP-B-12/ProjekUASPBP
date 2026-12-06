@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../app_routes.dart';
 import '../models/penawaran.dart';
 import '../services/shared_post_api.dart';
 import '../widgets/kontak_donor_dialog.dart';
@@ -14,12 +15,14 @@ class DetailPenawaran extends StatefulWidget {
     required this.ringkasan,
     this.userId,
     this.onTidakTersedia,
+    this.onOpenMapForOffer,
   });
 
   final SharedPostApi api;
   final Penawaran ringkasan;
   final int? userId;
   final VoidCallback? onTidakTersedia;
+  final OfferIdCallback? onOpenMapForOffer;
 
   @override
   State<DetailPenawaran> createState() => _DetailPenawaranState();
@@ -201,6 +204,14 @@ class _DetailPenawaranState extends State<DetailPenawaran> {
         'Ditawarkan gratis di area ${penawaran.area}.',
         style: const TextStyle(color: GayaBerbagi.sekunder),
       ),
+      const SizedBox(height: 20),
+      ClipRRect(
+        borderRadius: BorderRadius.circular(16),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxHeight: 220),
+          child: FotoPenawaran(penawaran: penawaran, rasio: 16 / 9),
+        ),
+      ),
       const SizedBox(height: 24),
       Card(
         margin: EdgeInsets.zero,
@@ -234,6 +245,17 @@ class _DetailPenawaranState extends State<DetailPenawaran> {
               ),
               const SizedBox(height: 16),
               _BarisDetail('Area', penawaran.area),
+              if (widget.onOpenMapForOffer case final bukaPeta?
+                  when tersedia && (penawaran.lokasiId ?? 0) > 0) ...[
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  onPressed: _menyimpan
+                      ? null
+                      : () => bukaPeta(penawaran.id.toString()),
+                  icon: const Icon(Icons.map_outlined),
+                  label: const Text('Lihat lokasi'),
+                ),
+              ],
               const SizedBox(height: 16),
               _BarisDetail('Petunjuk pengambilan', penawaran.petunjuk),
             ],

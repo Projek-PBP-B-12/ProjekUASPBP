@@ -74,6 +74,14 @@ class KontakDonor {
   final String? whatsapp;
   final String? line;
 
+  static final _nomorWhatsApp = RegExp(r'^[1-9][0-9]{7,14}$');
+
+  Uri? get tautanWhatsApp {
+    final nomor = whatsapp;
+    if (nomor == null || !_nomorWhatsApp.hasMatch(nomor)) return null;
+    return Uri.https('wa.me', '/$nomor');
+  }
+
   factory KontakDonor.fromJson(Map<String, dynamic> json) {
     final namaPengguna = _isiKontak(json['username']);
     if (namaPengguna == null) {
