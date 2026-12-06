@@ -6,10 +6,15 @@ import 'package:http/http.dart' as http;
 import '../models/penawaran.dart';
 
 class SharedPostException implements Exception {
-  const SharedPostException(this.pesan, {this.kesalahanKolom = const {}});
+  const SharedPostException(
+    this.pesan, {
+    this.kesalahanKolom = const {},
+    this.tidakDitemukan = false,
+  });
 
   final String pesan;
   final Map<String, String> kesalahanKolom;
+  final bool tidakDitemukan;
 }
 
 /// Pemanggil menyediakan token dari sesi aplikasi.
@@ -281,7 +286,10 @@ class SharedPostApi {
     }
 
     if (pesanKhusus[response.statusCode] case final pesan?) {
-      throw SharedPostException(pesan);
+      throw SharedPostException(
+        pesan,
+        tidakDitemukan: response.statusCode == 404,
+      );
     }
     switch (response.statusCode) {
       case 200:
@@ -302,7 +310,10 @@ class SharedPostApi {
           'Kamu tidak memiliki izin untuk aksi ini.',
         );
       case 404:
-        throw const SharedPostException('Penawaran ini sudah tidak tersedia.');
+        throw const SharedPostException(
+          'Penawaran ini sudah tidak tersedia.',
+          tidakDitemukan: true,
+        );
       case 204:
         return null;
       case 400:

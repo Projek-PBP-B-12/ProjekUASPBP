@@ -147,8 +147,14 @@ class _PapanBerbagiState extends State<PapanBerbagi> {
   }
 
   Future<void> _bukaDetail(Penawaran penawaran) => _bukaHalaman(
-    (context) =>
-        DetailPenawaran(api: _api, ringkasan: penawaran, userId: widget.userId),
+    (context) => DetailPenawaran(
+      api: _api,
+      ringkasan: penawaran,
+      userId: widget.userId,
+      onTidakTersedia: () {
+        if (mounted) _muat(mulaiUlang: true);
+      },
+    ),
   );
 
   Future<void> _bukaForm() =>

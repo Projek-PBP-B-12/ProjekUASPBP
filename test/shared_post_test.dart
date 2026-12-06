@@ -762,6 +762,79 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  for (final status in [404, 200]) {
+    testWidgets('detail $status menyegarkan daftar penawaran', (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(420, 950);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+
+      var jumlahPermintaanDaftar = 0;
+      var masihAktif = true;
+      final penawaranLama = {
+        ...penawaran(8, 'Roti gandum', 'Ambil di lobi.'),
+        'owner': 21,
+      };
+      final api = SharedPostApi(
+        client: MockClient((request) async {
+          switch (request.url.path) {
+            case '/api/posts/':
+              jumlahPermintaanDaftar++;
+              final hasil = [
+                if (masihAktif) penawaranLama,
+                penawaran(9, 'Sup sayur', 'Ambil di pos satpam.'),
+              ];
+              return jsonResponse({
+                'count': hasil.length,
+                'next': null,
+                'results': hasil,
+              });
+            case '/api/locations/pins/':
+              return jsonResponse([]);
+            case '/api/posts/8/':
+              masihAktif = false;
+              return status == 404
+                  ? jsonResponse({'detail': 'Not found.'}, 404)
+                  : jsonResponse({...penawaranLama, 'is_active': false});
+            default:
+              throw StateError('Request tak terduga: ${request.url}');
+          }
+        }),
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: PapanBerbagi(api: api, userId: status == 200 ? 21 : null),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('2 penawaran aktif'), findsOneWidget);
+
+      final tombol = find.text(status == 404 ? 'Klaim' : 'Kelola').first;
+      await tester.ensureVisible(tombol);
+      await tester.pumpAndSettle();
+      await tester.tap(tombol.hitTestable());
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text(
+          status == 404
+              ? 'Penawaran ini sudah tidak tersedia.'
+              : 'Penawaran ditutup',
+        ),
+        findsOneWidget,
+      );
+      expect(jumlahPermintaanDaftar, 2);
+
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.text('1 penawaran aktif'), findsOneWidget);
+      expect(find.text('Roti gandum'), findsNothing);
+      expect(find.text('Sup sayur'), findsOneWidget);
+      expect(jumlahPermintaanDaftar, 2);
+    });
+  }
+
   testWidgets(
     'kesalahan daftar dapat dicoba lagi dan data pin bersifat opsional',
     (tester) async {

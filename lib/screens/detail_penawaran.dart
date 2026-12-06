@@ -13,11 +13,13 @@ class DetailPenawaran extends StatefulWidget {
     required this.api,
     required this.ringkasan,
     this.userId,
+    this.onTidakTersedia,
   });
 
   final SharedPostApi api;
   final Penawaran ringkasan;
   final int? userId;
+  final VoidCallback? onTidakTersedia;
 
   @override
   State<DetailPenawaran> createState() => _DetailPenawaranState();
@@ -28,8 +30,19 @@ class _DetailPenawaranState extends State<DetailPenawaran> {
   bool _menyimpan = false;
   bool _menyelesaikan = false;
 
-  Future<Penawaran> _muat() =>
-      widget.api.detail(widget.ringkasan.id, pin: widget.ringkasan.pin);
+  Future<Penawaran> _muat() async {
+    try {
+      final penawaran = await widget.api.detail(
+        widget.ringkasan.id,
+        pin: widget.ringkasan.pin,
+      );
+      if (mounted && !penawaran.tersedia) widget.onTidakTersedia?.call();
+      return penawaran;
+    } on SharedPostException catch (error) {
+      if (mounted && error.tidakDitemukan) widget.onTidakTersedia?.call();
+      rethrow;
+    }
+  }
 
   void _hubungiDonor(int pemilikId) {
     showDialog<void>(
@@ -127,18 +140,22 @@ class _DetailPenawaranState extends State<DetailPenawaran> {
                 }
                 final error = snapshot.error;
                 if (error != null) {
+                  final tidakDitemukan =
+                      error is SharedPostException && error.tidakDitemukan;
                   return Padding(
                     padding: const EdgeInsets.all(24),
                     child: PesanBerbagi(
                       pesan: error is SharedPostException
                           ? error.pesan
                           : 'Detail penawaran gagal dimuat.',
-                      onRetry: () {
-                        final detail = _muat();
-                        setState(() {
-                          _detail = detail;
-                        });
-                      },
+                      onRetry: tidakDitemukan
+                          ? null
+                          : () {
+                              final detail = _muat();
+                              setState(() {
+                                _detail = detail;
+                              });
+                            },
                     ),
                   );
                 }
