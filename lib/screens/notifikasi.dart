@@ -9,6 +9,8 @@ import 'package:projekuaspbp/services/notification_dummy.dart';
 import 'package:projekuaspbp/widgets/left_drawer.dart';
 import 'package:projekuaspbp/widgets/main_app_bar.dart';
 import 'package:projekuaspbp/widgets/notification_card.dart';
+import 'package:projekuaspbp/widgets/section_header.dart';
+import 'package:projekuaspbp/widgets/status_badge.dart';
 
 //Theme Imports
 import 'package:projekuaspbp/theme/app_spacing.dart';
@@ -103,16 +105,31 @@ class _NotifikasiState extends State<Notifikasi> {
             );
           }
 
-          // 4. Ada data: tampilkan kartu notifikasi
+          // 4. Ada data: header + kartu notifikasi
+          // Sama seperti unread_count di views.py: filter(is_read=False).count()
+          final jumlahBelumDibaca = daftar.where((n) => !n.isRead).length;
+
           return RefreshIndicator(
             onRefresh: _muatUlang,
-            child: ListView.separated(
+            child: ListView(
               padding: AppSpacing.pagePadding,
-              itemCount: daftar.length,
-              separatorBuilder: (context, index) =>
+              children: [
+                SectionHeader(
+                  title: 'Notifikasi',
+                  subtitle: 'Pengingat tentang makananmu. Keputusan tetap ada padamu.',
+                  trailing: StatusBadge(
+                    label: '$jumlahBelumDibaca belum dibaca',
+                    variant: jumlahBelumDibaca > 0
+                        ? StatusBadgeVariant.info
+                        : StatusBadgeVariant.neutral,
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.lg),
+                for (final notifikasi in daftar) ...[
+                  NotificationCard(notifikasi: notifikasi),
                   const SizedBox(height: AppSpacing.md),
-              itemBuilder: (context, index) =>
-                  NotificationCard(notifikasi: daftar[index]),
+                ],
+              ],
             ),
           );
         },
