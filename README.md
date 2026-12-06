@@ -66,6 +66,8 @@ Modul `SharedPost` merepresentasikan penawaran makanan di papan berbagi. Entitas
 - **Update**: Mengedit deskripsi pengambilan atau lokasi pada penawaran aktif, serta menandai penawaran sudah selesai/diambil (`complete`).
 - **Delete**: Membatalkan/menghapus penawaran aktif (mengembalikan status `FoodItem` menjadi `STORED`).
 
+Di aplikasi Flutter, **Klaim** membuka detail penawaran. Tombol **Hubungi donor** memuat WhatsApp dan ID LINE dari API agar pencari makanan dapat menyalin kontak yang tersedia. Konfirmasi **Tandai sudah diambil** langsung memperbarui status di detail, lalu memulihkannya jika permintaan gagal.
+
 ### 4. Location
 
 **Penanggung jawab modul**: Anindya Raihani Hassan
@@ -186,3 +188,11 @@ https://www.figma.com/design/r3aIEwY6EmWnxDocq8Rrl3/Projek-PBP-B12?node-id=0-1&t
 
 - **Tautan Situs Web (PWS)**: https://justin-evan-titiklapar.pws.cs.ui.ac.id/
 - **Tautan APK**: *Akan ditambahkan setelah Checkpoint 1.*
+
+## AI Disclosure
+
+### Papan Berbagi
+
+Codex membantu membandingkan alur Klaim di situs web dengan Flutter, mengimplementasikan dialog kontak donor dan perubahan status langsung, serta memperluas tes regresi. Prompt menyertakan modul yang dikerjakan, alur web sebagai acuan, dan kriteria rubrik. Nama field kontak diperiksa terhadap kode Django.
+
+Tes awal menemukan bahwa callback **Coba lagi** mengembalikan `Future` ke `setState` dan pesan gagal tertunda di belakang notifikasi sukses. Implementasi diperbaiki dan diuji ulang dengan [tes Papan Berbagi](test/shared_post_test.dart). Tes memakai respons API tiruan. Verifikasi sesi login dan sinkronisasi data di PWS memerlukan uji aplikasi dengan akun yang masuk.

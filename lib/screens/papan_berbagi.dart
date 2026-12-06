@@ -258,9 +258,11 @@ class _PapanBerbagiState extends State<PapanBerbagi> {
           children: [
             const Icon(Icons.circle, size: 7, color: GayaBerbagi.utama),
             const SizedBox(width: 8),
-            Text(
-              '${halaman.jumlah} penawaran aktif',
-              style: const TextStyle(color: GayaBerbagi.sekunder),
+            Flexible(
+              child: Text(
+                '${halaman.jumlah} penawaran aktif',
+                style: const TextStyle(color: GayaBerbagi.sekunder),
+              ),
             ),
           ],
         ),

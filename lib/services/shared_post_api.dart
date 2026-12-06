@@ -126,6 +126,24 @@ class SharedPostApi {
     return _parsePenawaran(data, pin);
   }
 
+  Future<KontakDonor> kontakDonor(int pemilikId) async {
+    final data = await _request(
+      '/api/contacts/$pemilikId/',
+      pesanKhusus: const {
+        401: 'Masuk untuk melihat kontak donor.',
+        404: 'Kontak donor sudah tidak tersedia.',
+      },
+      pesanGagal: 'Kontak donor gagal dimuat.',
+    );
+    const pesan = 'Kontak donor tidak bisa dibaca.';
+    if (data is! Map<String, dynamic>) throw const SharedPostException(pesan);
+    try {
+      return KontakDonor.fromJson(data);
+    } on FormatException {
+      throw const SharedPostException(pesan);
+    }
+  }
+
   Future<List<PilihanPenawaran>> pilihanMakanan() => _pilihan(
     '/api/foods/',
     'name',
@@ -233,6 +251,8 @@ class SharedPostApi {
     String metode = 'GET',
     Map<String, String>? query,
     Map<String, Object>? data,
+    Map<int, String> pesanKhusus = const {},
+    String? pesanGagal,
   }) async {
     final token = (await readToken?.call())?.trim();
     final url = _baseUrl.resolve(path).replace(queryParameters: query);
@@ -260,6 +280,9 @@ class SharedPostApi {
       if (_client == null) client.close();
     }
 
+    if (pesanKhusus[response.statusCode] case final pesan?) {
+      throw SharedPostException(pesan);
+    }
     switch (response.statusCode) {
       case 200:
       case 201:
@@ -294,9 +317,10 @@ class SharedPostApi {
         );
       default:
         throw SharedPostException(
-          metode == 'GET'
-              ? 'Penawaran gagal dimuat.'
-              : 'Perubahan penawaran gagal disimpan.',
+          pesanGagal ??
+              (metode == 'GET'
+                  ? 'Penawaran gagal dimuat.'
+                  : 'Perubahan penawaran gagal disimpan.'),
         );
     }
   }

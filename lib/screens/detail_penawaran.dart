@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../models/penawaran.dart';
 import '../services/shared_post_api.dart';
+import '../widgets/kontak_donor_dialog.dart';
 import '../widgets/main_app_bar.dart';
 import '../widgets/penawaran_card.dart';
 import 'form_penawaran.dart';
@@ -25,9 +26,18 @@ class DetailPenawaran extends StatefulWidget {
 class _DetailPenawaranState extends State<DetailPenawaran> {
   late Future<Penawaran> _detail = _muat();
   bool _menyimpan = false;
+  bool _menyelesaikan = false;
 
   Future<Penawaran> _muat() =>
       widget.api.detail(widget.ringkasan.id, pin: widget.ringkasan.pin);
+
+  void _hubungiDonor(int pemilikId) {
+    showDialog<void>(
+      context: context,
+      builder: (context) =>
+          KontakDonorDialog(api: widget.api, pemilikId: pemilikId),
+    );
+  }
 
   Future<void> _edit(Penawaran penawaran) async {
     final hasil = await Navigator.of(context).push<HasilPenawaran>(
@@ -63,13 +73,18 @@ class _DetailPenawaranState extends State<DetailPenawaran> {
       ),
     );
     if (!mounted || setuju != true || _menyimpan) return;
-    setState(() => _menyimpan = true);
+    setState(() {
+      _menyimpan = true;
+      _menyelesaikan = !hapus;
+    });
+    var berhasil = false;
     try {
       if (hapus) {
         await widget.api.hapus(penawaran.id);
       } else {
         await widget.api.selesaikan(penawaran.id);
       }
+      berhasil = true;
       if (mounted) {
         Navigator.of(context)
             .pop(hapus ? HasilPenawaran.dihapus : HasilPenawaran.diambil);
@@ -77,10 +92,16 @@ class _DetailPenawaranState extends State<DetailPenawaran> {
     } on SharedPostException catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(error.pesan)));
+          ..hideCurrentSnackBar()
+          ..showSnackBar(SnackBar(content: Text(error.pesan)));
       }
     } finally {
-      if (mounted) setState(() => _menyimpan = false);
+      if (mounted && !berhasil) {
+        setState(() {
+          _menyimpan = false;
+          _menyelesaikan = false;
+        });
+      }
     }
   }
 
@@ -112,11 +133,20 @@ class _DetailPenawaranState extends State<DetailPenawaran> {
                       pesan: error is SharedPostException
                           ? error.pesan
                           : 'Detail penawaran gagal dimuat.',
-                      onRetry: () => setState(() => _detail = _muat()),
+                      onRetry: () {
+                        final detail = _muat();
+                        setState(() {
+                          _detail = detail;
+                        });
+                      },
                     ),
                   );
                 }
-                return _isiDetail(snapshot.requireData);
+                final penawaran = snapshot.requireData;
+                return _isiDetail(
+                  penawaran,
+                  tersedia: penawaran.tersedia && !_menyelesaikan,
+                );
               },
             ),
           ),
@@ -125,22 +155,20 @@ class _DetailPenawaranState extends State<DetailPenawaran> {
     ),
   );
 
-  Widget _isiDetail(Penawaran penawaran) => ListView(
+  Widget _isiDetail(Penawaran penawaran, {required bool tersedia}) => ListView(
     padding: const EdgeInsets.all(24),
     children: [
       Align(
         alignment: Alignment.centerLeft,
         child: DecoratedBox(
           decoration: BoxDecoration(
-            color: penawaran.tersedia
-                ? const Color(0xFFE1F1EF)
-                : GayaBerbagi.garis,
+            color: tersedia ? const Color(0xFFE1F1EF) : GayaBerbagi.garis,
             borderRadius: BorderRadius.circular(24),
           ),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             child: Text(
-              penawaran.tersedia ? 'Masih tersedia' : 'Penawaran ditutup',
+              tersedia ? 'Masih tersedia' : 'Penawaran ditutup',
               style: const TextStyle(
                 color: GayaBerbagi.utama,
                 fontWeight: FontWeight.w600,
@@ -195,6 +223,19 @@ class _DetailPenawaranState extends State<DetailPenawaran> {
           ),
         ),
       ),
+      if (penawaran.pemilikId case final pemilikId?
+          when tersedia && pemilikId > 0 && widget.userId != pemilikId) ...[
+        const SizedBox(height: 20),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: FilledButton.icon(
+            onPressed: () => _hubungiDonor(pemilikId),
+            style: GayaBerbagi.tombol,
+            icon: const Icon(Icons.chat_bubble_outline),
+            label: const Text('Hubungi donor'),
+          ),
+        ),
+      ],
       if (widget.userId != null && widget.userId == penawaran.pemilikId) ...[
         const SizedBox(height: 20),
         Wrap(

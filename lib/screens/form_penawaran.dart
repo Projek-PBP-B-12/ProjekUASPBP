@@ -121,8 +121,12 @@ class _FormPenawaranState extends State<FormPenawaran> {
                         pesan: error is SharedPostException
                             ? error.pesan
                             : 'Pilihan formulir gagal dimuat.',
-                        onRetry: () =>
-                            setState(() => _pilihan = _muatPilihan()),
+                        onRetry: () {
+                          final pilihan = _muatPilihan();
+                          setState(() {
+                            _pilihan = pilihan;
+                          });
+                        },
                       ),
                     );
                   }
