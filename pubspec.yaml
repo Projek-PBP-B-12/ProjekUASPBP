@@ -61,6 +61,7 @@ flutter:
   uses-material-design: true
   assets:
     - assets/papan_berbagi/
+    - assets/drawer-header.jpg
     - assets/fonts/Lora-OFL.txt
     - assets/fonts/Inter-OFL.txt
   fonts:
