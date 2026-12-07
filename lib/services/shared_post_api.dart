@@ -6,10 +6,15 @@ import 'package:http/http.dart' as http;
 import '../models/penawaran.dart';
 
 class SharedPostException implements Exception {
-  const SharedPostException(this.pesan, {this.kesalahanKolom = const {}});
+  const SharedPostException(
+    this.pesan, {
+    this.kesalahanKolom = const {},
+    this.tidakDitemukan = false,
+  });
 
   final String pesan;
   final Map<String, String> kesalahanKolom;
+  final bool tidakDitemukan;
 }
 
 /// Pemanggil menyediakan token dari sesi aplikasi.
@@ -126,6 +131,24 @@ class SharedPostApi {
     return _parsePenawaran(data, pin);
   }
 
+  Future<KontakDonor> kontakDonor(int pemilikId) async {
+    final data = await _request(
+      '/api/contacts/$pemilikId/',
+      pesanKhusus: const {
+        401: 'Masuk untuk melihat kontak donor.',
+        404: 'Kontak donor sudah tidak tersedia.',
+      },
+      pesanGagal: 'Kontak donor gagal dimuat.',
+    );
+    const pesan = 'Kontak donor tidak bisa dibaca.';
+    if (data is! Map<String, dynamic>) throw const SharedPostException(pesan);
+    try {
+      return KontakDonor.fromJson(data);
+    } on FormatException {
+      throw const SharedPostException(pesan);
+    }
+  }
+
   Future<List<PilihanPenawaran>> pilihanMakanan() => _pilihan(
     '/api/foods/',
     'name',
@@ -233,6 +256,8 @@ class SharedPostApi {
     String metode = 'GET',
     Map<String, String>? query,
     Map<String, Object>? data,
+    Map<int, String> pesanKhusus = const {},
+    String? pesanGagal,
   }) async {
     final token = (await readToken?.call())?.trim();
     final url = _baseUrl.resolve(path).replace(queryParameters: query);
@@ -260,6 +285,12 @@ class SharedPostApi {
       if (_client == null) client.close();
     }
 
+    if (pesanKhusus[response.statusCode] case final pesan?) {
+      throw SharedPostException(
+        pesan,
+        tidakDitemukan: response.statusCode == 404,
+      );
+    }
     switch (response.statusCode) {
       case 200:
       case 201:
@@ -279,7 +310,10 @@ class SharedPostApi {
           'Kamu tidak memiliki izin untuk aksi ini.',
         );
       case 404:
-        throw const SharedPostException('Penawaran ini sudah tidak tersedia.');
+        throw const SharedPostException(
+          'Penawaran ini sudah tidak tersedia.',
+          tidakDitemukan: true,
+        );
       case 204:
         return null;
       case 400:
@@ -294,9 +328,10 @@ class SharedPostApi {
         );
       default:
         throw SharedPostException(
-          metode == 'GET'
-              ? 'Penawaran gagal dimuat.'
-              : 'Perubahan penawaran gagal disimpan.',
+          pesanGagal ??
+              (metode == 'GET'
+                  ? 'Penawaran gagal dimuat.'
+                  : 'Perubahan penawaran gagal disimpan.'),
         );
     }
   }

@@ -67,6 +67,39 @@ class Penawaran {
   }
 }
 
+class KontakDonor {
+  const KontakDonor({required this.namaPengguna, this.whatsapp, this.line});
+
+  final String namaPengguna;
+  final String? whatsapp;
+  final String? line;
+
+  static final _nomorWhatsApp = RegExp(r'^[1-9][0-9]{7,14}$');
+
+  Uri? get tautanWhatsApp {
+    final nomor = whatsapp;
+    if (nomor == null || !_nomorWhatsApp.hasMatch(nomor)) return null;
+    return Uri.https('wa.me', '/$nomor');
+  }
+
+  factory KontakDonor.fromJson(Map<String, dynamic> json) {
+    final namaPengguna = _isiKontak(json['username']);
+    if (namaPengguna == null) {
+      throw const FormatException('Nama pengguna donor tidak tersedia.');
+    }
+    return KontakDonor(
+      namaPengguna: namaPengguna,
+      whatsapp: _isiKontak(json['whatsapp_number']),
+      line: _isiKontak(json['line_id']),
+    );
+  }
+
+  static String? _isiKontak(Object? nilai) {
+    final isi = nilai is String ? nilai.trim() : '';
+    return isi.isEmpty ? null : isi;
+  }
+}
+
 class PilihanPenawaran {
   const PilihanPenawaran(this.id, this.nama);
 

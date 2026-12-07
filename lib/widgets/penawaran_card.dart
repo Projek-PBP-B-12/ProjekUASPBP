@@ -42,6 +42,51 @@ abstract final class GayaBerbagi {
   }
 }
 
+class FotoPenawaran extends StatelessWidget {
+  const FotoPenawaran({
+    super.key,
+    required this.penawaran,
+    this.rasio = 342 / 144,
+  });
+
+  final Penawaran penawaran;
+  final double rasio;
+
+  @override
+  Widget build(BuildContext context) {
+    final foto = penawaran.pin?.foto;
+    const placeholder = ColoredBox(
+      color: Color(0xFFF2F5EB),
+      child: Center(
+        child: Icon(
+          Icons.restaurant_outlined,
+          size: 36,
+          color: GayaBerbagi.utama,
+        ),
+      ),
+    );
+    return AspectRatio(
+      aspectRatio: rasio,
+      child: foto == null
+          ? placeholder
+          : Image.network(
+              foto.toString(),
+              fit: BoxFit.cover,
+              excludeFromSemantics: true,
+              errorBuilder: (context, error, stackTrace) => placeholder,
+              frameBuilder: (context, image, frame, synchronous) {
+                if (!synchronous && frame == null) return placeholder;
+                return Semantics(
+                  image: true,
+                  label: 'Foto ${penawaran.namaMakanan}',
+                  child: image,
+                );
+              },
+            ),
+    );
+  }
+}
+
 class PenawaranCard extends StatelessWidget {
   const PenawaranCard({
     super.key,
@@ -57,24 +102,12 @@ class PenawaranCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final pin = penawaran.pin;
-    final foto = pin?.foto;
     final jarak = pin?.jarakKm;
     final jarakLabel = jarak == null
         ? null
         : jarak >= 1
         ? '${jarak.toStringAsFixed(1).replaceFirst('.', ',')} km'
         : '${(jarak * 1000).round()} m';
-    const placeholder = ColoredBox(
-      color: Color(0xFFF2F5EB),
-      child: Center(
-        child: Icon(
-          Icons.restaurant_outlined,
-          size: 36,
-          color: GayaBerbagi.utama,
-        ),
-      ),
-    );
-
     return Card(
       margin: EdgeInsets.zero,
       color: Colors.white,
@@ -98,18 +131,7 @@ class PenawaranCard extends StatelessWidget {
                 ),
               ),
             ),
-          AspectRatio(
-            aspectRatio: 342 / 144,
-            child: foto == null
-                ? placeholder
-                : Image.network(
-                    foto.toString(),
-                    fit: BoxFit.cover,
-                    errorBuilder: (context, error, stackTrace) => placeholder,
-                    frameBuilder: (context, image, frame, synchronous) =>
-                        synchronous || frame != null ? image : placeholder,
-                  ),
-          ),
+          FotoPenawaran(penawaran: penawaran),
           Padding(
             padding: const EdgeInsets.all(16),
             child: Column(
