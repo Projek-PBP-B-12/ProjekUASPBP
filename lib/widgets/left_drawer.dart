@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:projekuaspbp/screens/landing_page.dart';
 import 'package:projekuaspbp/screens/beranda.dart';
 import '../screens/makananku/makananku.dart';
-import 'package:projekuaspbp/screens/tambah_makanan.dart';
+import '../screens/makananku/tambah_makanan.dart';
 import 'package:projekuaspbp/screens/papan_berbagi.dart';
 import 'package:projekuaspbp/screens/peta_berbagi.dart';
 import 'package:projekuaspbp/screens/lokasi_tersimpan.dart';
@@ -44,7 +44,7 @@ class LeftDrawer extends StatelessWidget {
     DrawerItem(
       title: 'Tambah Makanan',
       icon: Icons.add_circle_outline,
-      page: TambahMakanan(),
+      page: TambahMakananScreen(),
     ),
     DrawerItem(
       title: 'Papan Berbagi',
