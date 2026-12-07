@@ -218,12 +218,37 @@ class SharedPostApi {
         final id = item['id'];
         final nama = item[kolomNama];
         if (id is int && nama is String && (saring?.call(item) ?? true)) {
-          pilihan[id] = PilihanPenawaran(id, nama);
+          final kategori = item['category'];
+          final tanggal = item['expiration_date'];
+          final lintang = _koordinat(item['latitude'], batas: 90);
+          final bujur = _koordinat(item['longitude'], batas: 180);
+          pilihan[id] = PilihanPenawaran(
+            id,
+            nama,
+            kategori: kategori is String && kategori.trim().isNotEmpty
+                ? kategori
+                : null,
+            kedaluwarsa: tanggal is String ? DateTime.tryParse(tanggal) : null,
+            koordinat: lintang != null && bujur != null
+                ? (lintang: lintang, bujur: bujur)
+                : null,
+          );
         }
       }
       halaman = _halamanBerikutnya(data['next'], halaman);
     }
     return pilihan.values.toList(growable: false);
+  }
+
+  double? _koordinat(Object? nilai, {required double batas}) {
+    final angka = switch (nilai) {
+      num nilai => nilai.toDouble(),
+      String nilai => double.tryParse(nilai),
+      _ => null,
+    };
+    return angka != null && angka.isFinite && angka.abs() <= batas
+        ? angka
+        : null;
   }
 
   Penawaran _parsePenawaran(Object? data, PinPenawaran? pin) {

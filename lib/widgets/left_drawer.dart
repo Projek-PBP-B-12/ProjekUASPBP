@@ -87,6 +87,8 @@ class LeftDrawer extends StatelessWidget {
               children: [
                 Text(
                   'TitikLapar',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: 30,
                     fontWeight: FontWeight.bold,
@@ -94,11 +96,14 @@ class LeftDrawer extends StatelessWidget {
                   ),
                 ),
                 SizedBox(height: 10),
-                Text(
-                  'Selamatkan makanan sebelum terlupakan.',
-                  style: TextStyle(
-                    fontSize: 15,
-                    color: Colors.white,
+                Flexible(
+                  child: Text(
+                    'Selamatkan makanan sebelum terlupakan.',
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 15,
+                      color: Colors.white,
+                    ),
                   ),
                 ),
               ],

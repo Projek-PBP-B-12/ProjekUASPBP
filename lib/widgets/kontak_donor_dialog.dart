@@ -4,16 +4,22 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../models/penawaran.dart';
 import '../services/shared_post_api.dart';
+import '../theme/app_colors.dart';
+import '../theme/app_spacing.dart';
+import 'editorial_card.dart';
+import 'penawaran_card.dart';
 
 class KontakDonorDialog extends StatefulWidget {
   const KontakDonorDialog({
     super.key,
     required this.api,
     required this.pemilikId,
+    required this.namaMakanan,
   });
 
   final SharedPostApi api;
   final int pemilikId;
+  final String namaMakanan;
 
   @override
   State<KontakDonorDialog> createState() => _KontakDonorDialogState();
@@ -62,86 +68,180 @@ class _KontakDonorDialogState extends State<KontakDonorDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Hubungi donor'),
-    scrollable: true,
-    content: SizedBox(
-      width: 340,
-      child: FutureBuilder<KontakDonor>(
-        future: _kontak,
-        builder: (context, snapshot) {
-          if (snapshot.connectionState != ConnectionState.done) {
-            return const LinearProgressIndicator(
-              semanticsLabel: 'Memuat kontak donor',
-            );
-          }
-          if (snapshot.hasError) {
-            final error = snapshot.error;
-            return Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  error is SharedPostException
+  Widget build(BuildContext context) => SafeArea(
+    top: false,
+    child: SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(20, 20, 20, 26),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('Kontak Donor', style: GayaBerbagi.judul(22)),
+          const SizedBox(height: 14),
+          FutureBuilder<KontakDonor>(
+            future: _kontak,
+            builder: (context, snapshot) {
+              if (snapshot.connectionState != ConnectionState.done) {
+                return const LinearProgressIndicator(
+                  color: AppColors.teal,
+                  semanticsLabel: 'Memuat kontak donor',
+                );
+              }
+              if (snapshot.hasError) {
+                final error = snapshot.error;
+                return PesanBerbagi(
+                  pesan: error is SharedPostException
                       ? error.pesan
                       : 'Kontak donor gagal dimuat.',
-                ),
-                TextButton(
-                  onPressed: () {
+                  onRetry: () {
                     final kontak = _muat();
                     setState(() {
                       _kontak = kontak;
                     });
                   },
-                  child: const Text('Coba lagi'),
-                ),
-              ],
-            );
-          }
-          return _isiKontak(snapshot.requireData);
-        },
+                );
+              }
+              return _isiKontak(snapshot.requireData);
+            },
+          ),
+          const SizedBox(height: 14),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(),
+            style: GayaBerbagi.tombol.copyWith(
+              minimumSize: const WidgetStatePropertyAll(Size(0, 46)),
+            ),
+            child: const Text('Tutup'),
+          ),
+        ],
       ),
     ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.of(context).pop(),
-        child: const Text('Tutup'),
-      ),
-    ],
   );
 
-  Widget _isiKontak(KontakDonor kontak) => Column(
-    mainAxisSize: MainAxisSize.min,
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Text(kontak.namaPengguna, style: Theme.of(context).textTheme.titleMedium),
-      if (kontak.whatsapp case final whatsapp?) _baris('WhatsApp', whatsapp),
-      if (kontak.tautanWhatsApp case final tautan?)
-        TextButton.icon(
-          onPressed: _membukaWhatsApp ? null : () => _bukaWhatsApp(tautan),
-          icon: const Icon(Icons.open_in_new),
-          label: const Text('Buka WhatsApp'),
+  Widget _isiKontak(KontakDonor kontak) {
+    final pengguna = kontak.namaPengguna.startsWith('@')
+        ? kontak.namaPengguna
+        : '@${kontak.namaPengguna}';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          '$pengguna • ${widget.namaMakanan}',
+          style: GayaBerbagi.isi(
+            ukuran: 13,
+            warna: AppColors.teal,
+            bobot: FontWeight.w600,
+          ),
         ),
-      if (kontak.line case final line?) _baris('ID LINE', line),
-      if (kontak.whatsapp == null && kontak.line == null) ...[
-        const SizedBox(height: 8),
-        const Text('Donor belum menambahkan WhatsApp atau ID LINE.'),
+        const SizedBox(height: 14),
+        DecoratedBox(
+          decoration: BoxDecoration(
+            color: AppColors.tealTint,
+            borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            child: Text(
+              'Privasi: Email dan alamat persis donor tidak ditampilkan.',
+              style: GayaBerbagi.isi().copyWith(height: 1.35),
+            ),
+          ),
+        ),
+        if (kontak.whatsapp case final whatsapp?) ...[
+          const SizedBox(height: 14),
+          _baris('WhatsApp', whatsapp, tautan: kontak.tautanWhatsApp),
+        ],
+        if (kontak.line case final line?) ...[
+          const SizedBox(height: 14),
+          _baris('ID LINE', line),
+        ],
+        if (kontak.whatsapp == null && kontak.line == null) ...[
+          const SizedBox(height: 14),
+          Text(
+            'Donor belum menambahkan WhatsApp atau ID LINE.',
+            style: GayaBerbagi.isi(),
+          ),
+        ],
+        if (_pesanAksi case final pesan?) ...[
+          const SizedBox(height: 8),
+          Semantics(
+            liveRegion: true,
+            child: Text(pesan, style: GayaBerbagi.isi()),
+          ),
+        ],
       ],
-      if (_pesanAksi case final pesan?) ...[
-        const SizedBox(height: 8),
-        Semantics(liveRegion: true, child: Text(pesan)),
-      ],
-    ],
-  );
+    );
+  }
 
-  Widget _baris(String label, String kontak) => ListTile(
-    contentPadding: EdgeInsets.zero,
-    title: Text(label),
-    subtitle: SelectableText(kontak),
-    trailing: IconButton(
-      tooltip: 'Salin $label',
-      onPressed: () => _salin(label, kontak),
-      icon: const Icon(Icons.copy_outlined),
+  Widget _baris(String label, String kontak, {Uri? tautan}) => EditorialCard(
+    showShadow: false,
+    radius: 16,
+    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+    child: Row(
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                label,
+                style: GayaBerbagi.isi(
+                  ukuran: 11,
+                  warna: AppColors.textSecondary,
+                  bobot: FontWeight.w600,
+                ).copyWith(height: 13 / 11),
+              ),
+              SelectableText(
+                kontak,
+                style: GayaBerbagi.isi(
+                  ukuran: 15,
+                  bobot: FontWeight.w600,
+                ).copyWith(height: 1.2),
+              ),
+              if (tautan != null)
+                TextButton(
+                  onPressed: _membukaWhatsApp
+                      ? null
+                      : () => _bukaWhatsApp(tautan),
+                  style: TextButton.styleFrom(
+                    foregroundColor: AppColors.teal,
+                    minimumSize: const Size(0, 13),
+                    visualDensity: VisualDensity.standard,
+                    padding: EdgeInsets.zero,
+                    alignment: Alignment.centerLeft,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    textStyle: GayaBerbagi.isi(ukuran: 11)
+                        .copyWith(height: 13 / 11),
+                  ),
+                  child: Tooltip(
+                    message: 'Buka WhatsApp',
+                    child: Text('Tautan: $tautan'),
+                  ),
+                )
+              else
+                Text(
+                  'Ketuk Salin untuk menyalin ${label == 'ID LINE' ? 'ID' : 'nomor'}',
+                  style: GayaBerbagi.isi(
+                    ukuran: 11,
+                    warna: AppColors.teal,
+                  ).copyWith(height: 13 / 11),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 8),
+        FilledButton(
+          onPressed: () => _salin(label, kontak),
+          style: GayaBerbagi.tombolKecil.copyWith(
+            backgroundColor: const WidgetStatePropertyAll(AppColors.tealTint),
+            foregroundColor: const WidgetStatePropertyAll(AppColors.teal),
+            minimumSize: const WidgetStatePropertyAll(Size(0, 21)),
+            padding: const WidgetStatePropertyAll(
+              EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            ),
+          ),
+          child: Tooltip(message: 'Salin $label', child: const Text('Salin')),
+        ),
+      ],
     ),
   );
 }
