@@ -5,11 +5,7 @@ import '../theme/app_spacing.dart';
 import '../theme/app_theme.dart';
 
 /// Tone variants for [InfoCallout].
-enum InfoCalloutTone {
-  olive,
-  tealTint,
-  warning,
-}
+enum InfoCalloutTone { olive, tealTint, warning }
 
 /// Editorial callout card used for tips, privacy notes, and contextual actions.
 class InfoCallout extends StatelessWidget {
@@ -21,6 +17,7 @@ class InfoCallout extends StatelessWidget {
     this.tone = InfoCalloutTone.olive,
     this.ctaLabel,
     this.onCtaPressed,
+    this.compact = false,
   });
 
   final String title;
@@ -29,26 +26,80 @@ class InfoCallout extends StatelessWidget {
   final InfoCalloutTone tone;
   final String? ctaLabel;
   final VoidCallback? onCtaPressed;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
     final (Color bg, Color accent, Color border) = switch (tone) {
       InfoCalloutTone.olive => (
-          AppColors.olive,
-          AppColors.oliveDark,
-          AppColors.border,
-        ),
+        AppColors.olive,
+        AppColors.oliveDark,
+        AppColors.border,
+      ),
       InfoCalloutTone.tealTint => (
-          AppColors.tealTint,
-          AppColors.teal,
-          AppColors.teal.withValues(alpha: 0.2),
-        ),
+        AppColors.tealTint,
+        AppColors.teal,
+        AppColors.teal.withValues(alpha: 0.2),
+      ),
       InfoCalloutTone.warning => (
-          AppColors.warningBg,
-          AppColors.warningFg,
-          AppColors.warningFg.withValues(alpha: 0.22),
-        ),
+        AppColors.warningBg,
+        AppColors.warningFg,
+        AppColors.warningFg.withValues(alpha: 0.22),
+      ),
     };
+
+    if (compact) {
+      final labelTombol = ctaLabel;
+      return Container(
+        width: double.infinity,
+        padding: EdgeInsets.symmetric(
+          vertical: AppSpacing.md,
+          horizontal: labelTombol == null ? AppSpacing.md : 14,
+        ),
+        decoration: BoxDecoration(
+          color: bg,
+          borderRadius: BorderRadius.circular(
+            labelTombol == null ? AppSpacing.radiusMd : 16,
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              title,
+              style: AppTheme.bodyStyle(
+                fontSize: labelTombol == null ? 12 : 13,
+                fontWeight: FontWeight.w600,
+                color: accent,
+              ),
+            ),
+            SizedBox(height: labelTombol == null ? AppSpacing.xs : AppSpacing.sm),
+            Text(body, style: AppTheme.bodyStyle(fontSize: 12, height: 1.4)),
+            if (labelTombol != null) ...[
+              const SizedBox(height: AppSpacing.sm),
+              FilledButton(
+                onPressed: onCtaPressed,
+                style: FilledButton.styleFrom(
+                  backgroundColor: accent,
+                  foregroundColor: AppColors.surface,
+                  minimumSize: const Size(0, 25),
+                  visualDensity: VisualDensity.standard,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.md,
+                  ),
+                  textStyle: AppTheme.bodyStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                  ),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                child: Text(labelTombol),
+              ),
+            ],
+          ],
+        ),
+      );
+    }
 
     return Container(
       padding: const EdgeInsets.all(AppSpacing.lg),

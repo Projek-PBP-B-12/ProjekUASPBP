@@ -1,10 +1,13 @@
 import 'dart:async';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 import '../app_routes.dart';
 import '../models/penawaran.dart';
 import '../services/shared_post_api.dart';
+import '../theme/app_colors.dart';
+import '../theme/app_spacing.dart';
 import '../widgets/left_drawer.dart';
 import '../widgets/main_app_bar.dart';
 import '../widgets/penawaran_card.dart';
@@ -32,6 +35,7 @@ class _PapanBerbagiState extends State<PapanBerbagi> {
   late final SharedPostApi _api = widget.api ?? SharedPostApi();
   final _kolomCari = TextEditingController();
   final _penawaran = <int, Penawaran>{};
+  final _diproses = <int>{};
   Timer? _jedaMuat;
   String _kataKunci = '';
   KategoriPenawaran? _kategori;
@@ -172,6 +176,44 @@ class _PapanBerbagiState extends State<PapanBerbagi> {
     final hasil = await Navigator.of(context)
         .push<HasilPenawaran>(MaterialPageRoute(builder: builder));
     if (!mounted || hasil == null) return;
+    await _setelahPerubahan(hasil);
+  }
+
+  Future<void> _ubahPenawaran(
+    Penawaran penawaran, {
+    required bool hapus,
+  }) async {
+    if (_diproses.contains(penawaran.id)) return;
+    final setuju = await konfirmasiAksiPenawaran(
+      context,
+      penawaran,
+      hapus: hapus,
+    );
+    if (!mounted || setuju != true || _diproses.contains(penawaran.id)) return;
+
+    setState(() => _diproses.add(penawaran.id));
+    try {
+      if (hapus) {
+        await _api.hapus(penawaran.id);
+      } else {
+        await _api.selesaikan(penawaran.id);
+      }
+      if (!mounted) return;
+      await _setelahPerubahan(
+        hapus ? HasilPenawaran.dihapus : HasilPenawaran.diambil,
+      );
+    } on SharedPostException catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(SnackBar(content: Text(error.pesan)));
+      }
+    } finally {
+      if (mounted) setState(() => _diproses.remove(penawaran.id));
+    }
+  }
+
+  Future<void> _setelahPerubahan(HasilPenawaran hasil) async {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text(hasil.pesan)));
@@ -182,65 +224,54 @@ class _PapanBerbagiState extends State<PapanBerbagi> {
   Widget build(BuildContext context) {
     final penawaran = _penawaran.values.toList(growable: false);
     return Scaffold(
-      backgroundColor: GayaBerbagi.kanvas,
+      backgroundColor: AppColors.canvas,
       appBar: const MainAppBar(title: 'TitikLapar'),
       drawer: LeftDrawer(),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 960),
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final perBaris = constraints.maxWidth >= 720 ? 2 : 1;
-                final jumlahBaris = (penawaran.length / perBaris).ceil();
-                return RefreshIndicator(
-                  color: GayaBerbagi.utama,
-                  onRefresh: _muat,
-                  child: ListView.builder(
-                    key: const PageStorageKey('papan-berbagi'),
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    padding: const EdgeInsets.fromLTRB(24, 32, 24, 32),
-                    itemCount: jumlahBaris + 2,
-                    itemBuilder: (context, indeks) {
-                      if (indeks == 0) return _judulPapan();
-                      if (indeks > jumlahBaris) return _bagianBawah();
-                      return _barisPenawaran(
-                        penawaran,
-                        (indeks - 1) * perBaris,
-                        perBaris,
-                      );
-                    },
-                  ),
-                );
-              },
+            constraints: const BoxConstraints(maxWidth: 560),
+            child: RefreshIndicator(
+              color: AppColors.teal,
+              onRefresh: _muat,
+              child: ListView.builder(
+                key: const PageStorageKey('papan-berbagi'),
+                physics: const AlwaysScrollableScrollPhysics(),
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
+                padding: const EdgeInsets.fromLTRB(20, 10, 20, 20),
+                itemCount: penawaran.length + 2,
+                itemBuilder: (context, indeks) {
+                  if (indeks == 0) return _judulPapan();
+                  if (indeks > penawaran.length) return _bagianBawah();
+                  final item = penawaran[indeks - 1];
+                  final menunggu = _diproses.contains(item.id);
+                  final sendiri =
+                      widget.userId != null && widget.userId == item.pemilikId;
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: PenawaranCard(
+                      penawaran: item,
+                      milikSendiri: sendiri,
+                      onOpen: menunggu ? null : () => _bukaDetail(item),
+                      onTandai: sendiri && !menunggu
+                          ? () => _ubahPenawaran(item, hapus: false)
+                          : null,
+                      onEdit: sendiri && !menunggu
+                          ? () => _bukaHalaman(
+                              (_) => FormPenawaran(api: _api, penawaran: item),
+                            )
+                          : null,
+                      onHapus: sendiri && !menunggu
+                          ? () => _ubahPenawaran(item, hapus: true)
+                          : null,
+                    ),
+                  );
+                },
+              ),
             ),
           ),
         ),
-      ),
-    );
-  }
-
-  Widget _barisPenawaran(List<Penawaran> penawaran, int awal, int jumlah) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 16),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          for (var indeks = awal; indeks < awal + jumlah; indeks++) ...[
-            if (indeks > awal) const SizedBox(width: 16),
-            Expanded(
-              child: indeks >= penawaran.length
-                  ? const SizedBox.shrink()
-                  : PenawaranCard(
-                      penawaran: penawaran[indeks],
-                      milikSendiri:
-                          widget.userId != null &&
-                          widget.userId == penawaran[indeks].pemilikId,
-                      onOpen: () => _bukaDetail(penawaran[indeks]),
-                    ),
-            ),
-          ],
-        ],
       ),
     );
   }
@@ -248,125 +279,155 @@ class _PapanBerbagiState extends State<PapanBerbagi> {
   Widget _judulPapan() => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      Text('Papan Berbagi', style: GayaBerbagi.judul(32)),
+      Row(
+        children: [
+          Expanded(child: Text('Papan Berbagi', style: GayaBerbagi.judul(24))),
+          const SizedBox(width: 8),
+          FilledButton(
+            onPressed: _bukaForm,
+            style: GayaBerbagi.tombolKecil,
+            child: const Text('+ Tawarkan'),
+          ),
+        ],
+      ),
       const SizedBox(height: 8),
-      const Text(
-        'Temukan makanan gratis yang masih layak di area sekitarmu.',
-        style: TextStyle(color: GayaBerbagi.sekunder, height: 1.5),
+      Text(
+        'Yang berlebih di kosmu, mungkin dibutuhkan di sebelah.',
+        style: GayaBerbagi.isi(warna: AppColors.textSecondary),
       ),
-      const SizedBox(height: 16),
-      SizedBox(
-        width: double.infinity,
-        child: FilledButton.icon(
-          onPressed: _bukaForm,
-          style: GayaBerbagi.tombol,
-          icon: const Icon(Icons.add),
-          label: const Text('Buat Penawaran'),
-        ),
-      ),
-      const SizedBox(height: 16),
-      _filterPenawaran(),
-      const SizedBox(height: 16),
-      if (_halaman case final halaman?) ...[
-        Row(
-          children: [
-            const Icon(Icons.circle, size: 7, color: GayaBerbagi.utama),
-            const SizedBox(width: 8),
-            Flexible(
-              child: Text(
-                '${halaman.jumlah} penawaran aktif',
-                style: const TextStyle(color: GayaBerbagi.sekunder),
-              ),
+      const SizedBox(height: 10),
+      _kolomPencarian(),
+      const SizedBox(height: 10),
+      _kontrolJarak(),
+      const SizedBox(height: 8),
+      _kategoriMakanan(),
+      const SizedBox(height: 10),
+      Row(
+        children: [
+          Expanded(
+            child: _tab(
+              0,
+              _milikSaya || _halaman == null
+                  ? 'Semua Penawaran'
+                  : 'Semua Penawaran (${_halaman!.jumlah})',
             ),
-          ],
-        ),
-        const SizedBox(height: 16),
-      ],
+          ),
+          const SizedBox(width: 8),
+          Expanded(child: _tab(1, 'Penawaran Saya')),
+        ],
+      ),
+      const SizedBox(height: 12),
     ],
   );
 
-  Widget _filterPenawaran() => Column(
-    children: [
-      TextField(
-        key: const ValueKey('cari-penawaran'),
-        controller: _kolomCari,
-        textInputAction: TextInputAction.search,
-        onChanged: _ubahPencarian,
-        onSubmitted: (_) {
-          if (_jedaMuat?.isActive ?? false) _muat(mulaiUlang: true);
-        },
-        style: const TextStyle(fontSize: 14, color: GayaBerbagi.teks),
-        decoration: InputDecoration(
-          hintText: 'Cari makanan atau lokasi…',
-          hintStyle: const TextStyle(color: GayaBerbagi.sekunder),
-          filled: true,
-          fillColor: Colors.white,
-          contentPadding: const EdgeInsets.symmetric(
-            horizontal: 12,
-            vertical: 12,
-          ),
-          border: const OutlineInputBorder(
-            borderRadius: BorderRadius.all(Radius.circular(8)),
-          ),
-          enabledBorder: const OutlineInputBorder(
-            borderSide: BorderSide(color: GayaBerbagi.garis),
-            borderRadius: BorderRadius.all(Radius.circular(8)),
-          ),
-          focusedBorder: const OutlineInputBorder(
-            borderSide: BorderSide(color: GayaBerbagi.utama, width: 2),
-            borderRadius: BorderRadius.all(Radius.circular(8)),
-          ),
-          suffixIcon: _kataKunci.isEmpty
-              ? null
-              : IconButton(
-                  icon: const Icon(Icons.close),
-                  tooltip: 'Hapus pencarian',
-                  onPressed: () {
-                    _kolomCari.clear();
-                    _ubahPencarian('');
-                  },
-                ),
+  Widget _tab(int indeks, String label) {
+    final aktif = _milikSaya == (indeks == 1);
+    const padding = EdgeInsets.symmetric(horizontal: 14);
+    return Semantics(
+      key: ValueKey('tab-penawaran-$indeks'),
+      selected: aktif,
+      child: aktif
+          ? FilledButton(
+              style: GayaBerbagi.tombolKecil.copyWith(
+                minimumSize: const WidgetStatePropertyAll(Size(0, 32)),
+                padding: const WidgetStatePropertyAll(padding),
+              ),
+              onPressed: () => _pilihTab(indeks),
+              child: Text(label, textAlign: TextAlign.center),
+            )
+          : OutlinedButton(
+              style: GayaBerbagi.tombolGaris(
+                tinggi: 32,
+                ukuranTeks: 11,
+                padding: padding,
+              ),
+              onPressed: () => _pilihTab(indeks),
+              child: Text(label, textAlign: TextAlign.center),
+            ),
+    );
+  }
+
+  Widget _kolomPencarian() {
+    const radius = BorderRadius.all(Radius.circular(AppSpacing.radiusPill));
+    const batas = OutlineInputBorder(
+      borderSide: BorderSide(color: AppColors.border),
+      borderRadius: radius,
+    );
+
+    return TextField(
+      key: const ValueKey('cari-penawaran'),
+      controller: _kolomCari,
+      textInputAction: TextInputAction.search,
+      textAlignVertical: TextAlignVertical.center,
+      onChanged: _ubahPencarian,
+      onSubmitted: (_) {
+        if (_jedaMuat?.isActive ?? false) _muat(mulaiUlang: true);
+      },
+      style: GayaBerbagi.isi(),
+      decoration: InputDecoration(
+        constraints: const BoxConstraints(minHeight: 38),
+        hintText: 'Cari makanan atau area…',
+        hintStyle: GayaBerbagi.isi(warna: AppColors.textSecondary),
+        prefixIcon: Center(
+          widthFactor: 1,
+          child: GayaBerbagi.ikon('search', 15),
         ),
+        prefixIconConstraints: const BoxConstraints(minWidth: 36),
+        isDense: true,
+        filled: true,
+        fillColor: AppColors.surface,
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 12,
+          vertical: 11,
+        ),
+        border: batas,
+        enabledBorder: batas,
+        focusedBorder: const OutlineInputBorder(
+          borderSide: BorderSide(color: AppColors.teal, width: 1.5),
+          borderRadius: radius,
+        ),
+        suffixIconConstraints: const BoxConstraints(
+          minWidth: 36,
+          minHeight: 36,
+        ),
+        suffixIcon: _kataKunci.isEmpty
+            ? null
+            : IconButton(
+                icon: const Icon(Icons.close, size: 17),
+                tooltip: 'Hapus pencarian',
+                padding: EdgeInsets.zero,
+                onPressed: () {
+                  _kolomCari.clear();
+                  _ubahPencarian('');
+                },
+              ),
       ),
-      const SizedBox(height: 12),
-      SingleChildScrollView(
+    );
+  }
+
+  Widget _kategoriMakanan() {
+    final perilaku = ScrollConfiguration.of(context);
+    return ScrollConfiguration(
+      behavior: perilaku.copyWith(
+        dragDevices: {...perilaku.dragDevices, PointerDeviceKind.mouse},
+      ),
+      child: SingleChildScrollView(
+        key: const ValueKey('kategori-penawaran'),
         scrollDirection: Axis.horizontal,
         child: Row(
           children: [
             _chipKategori(null),
-            for (final kategori in KategoriPenawaran.values) ...[
-              const SizedBox(width: 8),
-              _chipKategori(kategori),
-            ],
+            for (final kategori in {
+              KategoriPenawaran.buah,
+              KategoriPenawaran.sayuran,
+              KategoriPenawaran.serealia,
+              ...KategoriPenawaran.values,
+            }) ...[const SizedBox(width: 6), _chipKategori(kategori)],
           ],
         ),
       ),
-      const SizedBox(height: 8),
-      _kontrolJarak(),
-      const SizedBox(height: 8),
-      DefaultTabController(
-        length: 2,
-        initialIndex: _milikSaya ? 1 : 0,
-        child: TabBar(
-          onTap: _pilihTab,
-          labelStyle: const TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w600,
-          ),
-          labelColor: GayaBerbagi.utama,
-          unselectedLabelColor: GayaBerbagi.sekunder,
-          indicatorColor: GayaBerbagi.utama,
-          indicatorSize: TabBarIndicatorSize.tab,
-          dividerColor: GayaBerbagi.garis,
-          labelPadding: const EdgeInsets.symmetric(horizontal: 4),
-          tabs: const [
-            Tab(child: Text('Semua Penawaran', textAlign: TextAlign.center)),
-            Tab(child: Text('Penawaran Saya', textAlign: TextAlign.center)),
-          ],
-        ),
-      ),
-    ],
-  );
+    );
+  }
 
   Widget _kontrolJarak() {
     final radius = _jarakTersedia ? _radius : RadiusPenawaran.semua;
@@ -374,109 +435,99 @@ class _PapanBerbagiState extends State<PapanBerbagi> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
+        Wrap(
+          spacing: 8,
+          runSpacing: 6,
           children: [
-            Expanded(
-              child: PopupMenuButton<RadiusPenawaran>(
-                key: const ValueKey('radius-penawaran'),
-                enabled: _jarakTersedia,
-                tooltip: 'Filter radius',
-                initialValue: radius,
-                onSelected: _pilihRadius,
-                itemBuilder: (context) => [
-                  for (final pilihan in RadiusPenawaran.values)
-                    PopupMenuItem(value: pilihan, child: Text(pilihan.label)),
-                ],
-                child: _tombolJarak(
-                  ikon: Icons.location_on_outlined,
-                  label: radius.label,
-                  disorot: radius != RadiusPenawaran.semua,
-                ),
-              ),
+            PopupMenuButton<RadiusPenawaran>(
+              key: const ValueKey('radius-penawaran'),
+              enabled: _jarakTersedia,
+              tooltip: 'Filter radius',
+              initialValue: radius,
+              onSelected: _pilihRadius,
+              itemBuilder: (context) => [
+                for (final pilihan in RadiusPenawaran.values)
+                  PopupMenuItem(value: pilihan, child: Text(pilihan.label)),
+              ],
+              child: _pilihanJarak(radius.label, dipilih: false),
             ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: PopupMenuButton<UrutanPenawaran>(
-                key: const ValueKey('urutan-penawaran'),
-                enabled: _jarakTersedia,
-                tooltip: 'Urutkan penawaran',
-                initialValue: urutan,
-                onSelected: _pilihUrutan,
-                itemBuilder: (context) => [
-                  for (final pilihan in UrutanPenawaran.values)
-                    PopupMenuItem(value: pilihan, child: Text(pilihan.label)),
-                ],
-                child: _tombolJarak(ikon: Icons.swap_vert, label: urutan.label),
-              ),
+            PopupMenuButton<UrutanPenawaran>(
+              key: const ValueKey('urutan-penawaran'),
+              enabled: _jarakTersedia,
+              tooltip: 'Urutkan penawaran',
+              initialValue: urutan,
+              onSelected: _pilihUrutan,
+              itemBuilder: (context) => [
+                for (final pilihan in UrutanPenawaran.values)
+                  PopupMenuItem(value: pilihan, child: Text(pilihan.label)),
+              ],
+              child: _pilihanJarak(urutan.label, dipilih: _jarakTersedia),
             ),
           ],
         ),
         if (!_jarakTersedia && (_halaman?.jumlah ?? 0) > 0) ...[
           const SizedBox(height: 6),
-          const Text(
+          Text(
             'Jarak belum tersedia. Periksa lokasi bawaan di Profil.',
-            style: TextStyle(fontSize: 12, color: GayaBerbagi.sekunder),
+            style: GayaBerbagi.isi(ukuran: 11, warna: AppColors.textSecondary),
           ),
         ],
       ],
     );
   }
 
-  Widget _tombolJarak({
-    required IconData ikon,
-    required String label,
-    bool disorot = false,
-  }) {
-    final warna = _jarakTersedia ? GayaBerbagi.utama : GayaBerbagi.sekunder;
-    return Container(
-      constraints: const BoxConstraints(minHeight: 48),
-      alignment: Alignment.center,
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-      decoration: BoxDecoration(
-        color: disorot ? const Color(0xFFE1F1EF) : Colors.white,
-        border: Border.all(
-          color: disorot ? GayaBerbagi.utama : GayaBerbagi.garis,
-        ),
-        borderRadius: BorderRadius.circular(32),
+  Widget _pilihanJarak(String label, {required bool dipilih}) => DecoratedBox(
+    decoration: ShapeDecoration(
+      color: dipilih ? AppColors.teal : AppColors.surface,
+      shape: StadiumBorder(
+        side: dipilih
+            ? BorderSide.none
+            : const BorderSide(color: AppColors.border),
       ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(ikon, size: 16, color: warna),
-          const SizedBox(width: 6),
-          Flexible(
-            child: Text(
-              label,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-                color: warna,
-              ),
-            ),
-          ),
-          const SizedBox(width: 4),
-          Icon(Icons.keyboard_arrow_down, size: 16, color: warna),
-        ],
+    ),
+    child: Padding(
+      padding: EdgeInsets.symmetric(
+        horizontal: dipilih ? 12 : 13,
+        vertical: dipilih ? 6 : 7,
       ),
-    );
-  }
+      child: Text(
+        label,
+        style: GayaBerbagi.isi(
+          warna: dipilih
+              ? AppColors.surface
+              : _jarakTersedia
+              ? AppColors.textPrimary
+              : AppColors.textSecondary,
+          bobot: dipilih ? FontWeight.w600 : FontWeight.w500,
+        ).copyWith(height: 1.25, letterSpacing: 0),
+      ),
+    ),
+  );
 
   Widget _chipKategori(KategoriPenawaran? kategori) {
     final dipilih = _kategori == kategori;
+    final label = kategori == KategoriPenawaran.serealia
+        ? 'Biji & Roti'
+        : kategori?.label ?? 'Semua';
     return ChoiceChip(
-      label: Text(kategori?.label ?? 'Semua'),
-      labelStyle: TextStyle(
-        fontSize: 13,
-        fontWeight: FontWeight.w600,
-        color: dipilih ? Colors.white : GayaBerbagi.sekunder,
-      ),
+      label: Text(label),
+      labelStyle: GayaBerbagi.isi(
+        warna: dipilih ? AppColors.surface : AppColors.textPrimary,
+        bobot: dipilih ? FontWeight.w600 : FontWeight.w500,
+      ).copyWith(height: 1.25, letterSpacing: 0),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      labelPadding: EdgeInsets.zero,
       selected: dipilih,
-      selectedColor: GayaBerbagi.utama,
-      backgroundColor: Colors.white,
+      selectedColor: AppColors.teal,
+      backgroundColor: AppColors.surface,
       shape: const StadiumBorder(),
-      side: BorderSide(color: dipilih ? GayaBerbagi.utama : GayaBerbagi.garis),
+      side: dipilih
+          ? BorderSide.none
+          : const BorderSide(color: AppColors.border),
       showCheckmark: false,
+      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      // Bingkai 1 dp menambah tinggi kategori tidak aktif dari 27 ke 29 dp.
+      visualDensity: const VisualDensity(vertical: -2.5),
       onSelected: (_) => _pilihKategori(kategori),
     );
   }
@@ -511,11 +562,11 @@ class _PapanBerbagiState extends State<PapanBerbagi> {
     if (_halaman?.halamanBerikutnya != null) {
       return OutlinedButton(
         onPressed: () => _muat(lanjutan: true),
-        style: OutlinedButton.styleFrom(
-          foregroundColor: GayaBerbagi.utama,
-          backgroundColor: Colors.white,
-          minimumSize: const Size(0, 48),
-          side: const BorderSide(color: GayaBerbagi.garis),
+        style: GayaBerbagi.tombolGaris(
+          tinggi: 34,
+          warna: AppColors.teal,
+          ukuranTeks: 12,
+          padding: const EdgeInsets.symmetric(horizontal: 16),
         ),
         child: const Text('Lihat lebih banyak penawaran'),
       );

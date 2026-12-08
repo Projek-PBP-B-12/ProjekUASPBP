@@ -9,14 +9,16 @@ import 'package:projekuaspbp/widgets/left_drawer.dart';
 import 'package:projekuaspbp/widgets/main_app_bar.dart';
 
 class LokasiTersimpan extends StatelessWidget {
-  const LokasiTersimpan({super.key});
+  const LokasiTersimpan({super.key, this.tampilkanDrawer = true});
+
+  final bool tampilkanDrawer;
 
   @override
   Widget build(BuildContext context) {
     // Scaffold menyediakan struktur visual dasar halaman (AppBar, Body, SnackBar).
     return Scaffold(
       appBar: MainAppBar(title: "Lokasi Tersimpan"),
-      drawer: LeftDrawer(),
+      drawer: tampilkanDrawer ? LeftDrawer() : null,
       body: Placeholder()
     );
   }
