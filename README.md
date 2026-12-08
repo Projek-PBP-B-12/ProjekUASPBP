@@ -188,3 +188,45 @@ https://www.figma.com/design/r3aIEwY6EmWnxDocq8Rrl3/Projek-PBP-B12?node-id=0-1&t
 
 - **Tautan Situs Web (PWS)**: https://justin-evan-titiklapar.pws.cs.ui.ac.id/
 - **Tautan APK**: *Akan ditambahkan setelah Checkpoint 1.*
+
+---
+
+## AI_DISCLOSURE
+
+### Alat, tujuan, dan ruang lingkup
+
+OpenAI Codex digunakan untuk membaca kode yang sudah ada, menulis dan merevisi kode Dart, menyesuaikan tampilan Flutter, serta menjalankan analisis statis dan tes regresi. Pengguna menentukan alur dan tampilan yang diinginkan, menunjukkan masalah dari percobaan aplikasi, serta menyetujui penggunaan akun sementara untuk uji PWS.
+
+Codex berkontribusi pada perubahan berikut.
+
+- **Beranda dan akses tamu.** Menggunakan Landing Page sebagai Beranda dan menyambungkan navigasi ke sesi login. Tamu dapat melihat contoh penawaran. Daftar penawaran asli, detail, dan pembuatan penawaran memerlukan login.
+- **Integrasi Flutter dan PWS.** Menghubungkan Profil, Makananku, Papan Berbagi, Peta Berbagi, Lokasi Tersimpan, dan Notifikasi melalui sesi yang sama. Implementasi memakai kontrak API Django untuk token, field JSON, serta perubahan status makanan ketika penawaran dibuat atau selesai. [Dokumentasi API TitikLapar](https://github.com/Projek-PBP-B-12/ProjekUTSPBP/blob/main/docs/api.md)
+- **Papan Berbagi dan tampilan inventori.** Membantu implementasi dialog kontak donor, membedakan kontrol radius dan pengurutan dari chip kategori, menambahkan thumbnail, merapikan jarak tombol, serta menampilkan label sisa waktu seperti **Besok · H-1** dan **3 hari · H-3**.
+
+### Strategi prompt dan tinjauan pengguna
+
+Pekerjaan dibagi per alur, mulai dari membandingkan perilaku situs Django dan kode Flutter, kemudian mengubah bagian yang terkait dan menguji hasilnya. Instruksi menyertakan batas akses, layar yang terdampak, dan hasil yang diharapkan. Pengguna menyertakan tangkapan layar saat hasil awal masih berbeda dari rancangan, lalu memberi arahan lanjutan setelah melihat hasilnya.
+
+| Contoh instruksi yang diparafrasakan | Acuan pemeriksaan |
+| --- | --- |
+| Jadikan Landing Page sebagai Beranda dan samakan akses tamu dengan situs web. | Halaman depan publik, aturan login pada Forum Donasi, dan respons endpoint saat permintaan dikirim tanpa token. |
+| Perbaiki foto di Makananku, daftar penawaran, dan detail penawaran. Rapikan juga jarak tombol pada layar sempit. | Tangkapan layar pengguna, respons `image_url` dan `photo_url`, serta perilaku gambar pada situs Django dan Chrome. |
+| Pindahkan label waktu ke kanan atas kartu dan buat foto detail lebih tinggi. | Posisi label terhadap judul dan thumbnail, serta tinggi foto di widget Detail Penawaran. |
+
+### Keterbatasan bantuan AI dan perbaikan berdasarkan temuan
+
+| Temuan | Koreksi dan verifikasi |
+| --- | --- |
+| **Kesimpulan CORS awal terlalu luas.** Codex mencoba `localhost:7357` lalu menyimpulkan akses dari Chrome belum diizinkan. Satu port uji hanya membuktikan perilaku untuk origin tersebut. | Pengguna mengingatkan bahwa sebelumnya ada port yang didaftarkan. Konfigurasi Django kemudian diperiksa dan permintaan *preflight* dikirim ulang ke PWS. Origin `http://localhost:56814` terkonfirmasi diizinkan untuk endpoint login dan penawaran. |
+| **Perbaikan foto pertama belum mencakup semua layar.** Fallback gambar di Chrome bekerja dengan gambar uji, sementara tangkapan layar pengguna masih menunjukkan placeholder dan kartu daftar penawaran belum menyediakan tempat untuk foto. | Kartu daftar ditambah thumbnail. Kebijakan referrer Flutter Web diselaraskan dengan situs Django dan tombol **Buka foto** ditambahkan saat pemuatan inline gagal. Render ketiga komponen foto diperiksa di Chrome dengan host gambar uji yang menolak permintaan dengan referrer. Akses foto yang bergantung pada izin penyimpanan tetap mengikuti pengaturan host gambar. |
+| **Tampilan awal lolos di viewport yang lebih lebar, lalu overflow pada lebar 320 piksel.** Penyebabnya adalah pembagian ruang pada kartu milik sendiri dan lebar dropdown pengurutan Makananku. | Badge dibatasi agar judul mendapat ruang, dan dropdown dibuat mengikuti lebar yang tersedia. Tes layar sempit juga memeriksa bahwa chip kategori dan filter memiliki jarak antarbaris. [Tes widget](test/widget_test.dart) · [Tes Papan Berbagi](test/shared_post_test.dart) |
+| **Tes dengan respons tiruan memiliki batas.** Tes widget dapat memeriksa navigasi, tampilan, dan respons terhadap kegagalan. Kesesuaian data antarplatform perlu diperiksa langsung pada deployment. | Akun sementara digunakan untuk memeriksa registrasi, login, lokasi bawaan, penyimpanan foto, publikasi penawaran, serta perubahan status menjadi **Sudah habis**. Foto yang sama dicek melalui API dan halaman situs. Akun dan data uji dihapus setelah pengujian. |
+
+### Bukti pengujian
+
+- **Flutter.** Seluruh 49 tes lulus dan `dart analyze` tidak melaporkan masalah. Tes mencakup akses tamu, foto penawaran, pemulihan saat layanan foto gagal, pencarian frasa, batas radius, pemuatan enam kartu per klik, dan tampilan layar sempit. [Tes widget](test/widget_test.dart) · [Tes Papan Berbagi](test/shared_post_test.dart) · [Tes autentikasi](test/userprofile_auth_test.dart) · [Tes profil](test/userprofile_profile_test.dart)
+- **PWS dan situs Django.** Pengujian langsung memakai akun donor dan penerima sementara untuk memeriksa foto Makananku, daftar, detail, lokasi, dan kontak donor. Penawaran dihapus dan dibuat lagi untuk menguji transisi **Ditawarkan → Tersimpan** dan **Ditawarkan → Sudah habis**. Kedua akun dihapus setelah tes. Suite lokal Django terkait API dan alur aplikasi juga lulus (242 tes).
+- **Perangkat dan browser.** Emulator Android digunakan untuk memeriksa Beranda dan alur tamu menuju login. Pengujian Chrome mencakup izin CORS pada port yang terdaftar dan render komponen foto dengan data uji. Alur transaksi dengan akun sementara diverifikasi langsung melalui API dan halaman Django.
+- **Build lokal.** Build Flutter Web release dan Gradle `assembleRelease` berhasil. APK lokal memakai tanda tangan debug sesuai pengaturan proyek.
+
+Untuk mengulang pemeriksaan lokal, jalankan `flutter test` dan `dart analyze` dari direktori repositori Flutter.
