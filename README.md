@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/screenshots/titiklapar_logo.png" alt="Logo TitikLapar" width="112" />
+</p>
+
 # TitikLapar Mobile - Projek UAS PBP B Kelompok 12
 
 ## Nama dan NPM Anggota Kelompok
@@ -66,7 +70,7 @@ Modul `SharedPost` merepresentasikan penawaran makanan di papan berbagi. Entitas
 - **Update**: Mengedit deskripsi pengambilan atau lokasi pada penawaran aktif, serta menandai penawaran sudah selesai/diambil (`complete`).
 - **Delete**: Membatalkan/menghapus penawaran aktif (mengembalikan status `FoodItem` menjadi `STORED`).
 
-Di aplikasi Flutter, **Klaim** membuka detail penawaran. Tombol **Hubungi donor** memuat WhatsApp dan ID LINE dari API agar pencari makanan dapat menyalin kontak yang tersedia. Konfirmasi **Tandai sudah diambil** langsung memperbarui status di detail, lalu memulihkannya jika permintaan gagal.
+Di aplikasi Flutter, **Lihat Detail** membuka detail penawaran dengan transisi foto `Hero`. Tombol **Hubungi donor** memuat WhatsApp dan ID LINE dari API agar pencari makanan dapat menyalin kontak atau membuka WhatsApp. Konfirmasi **Tandai sudah diambil** maupun **Hapus** langsung memperbarui UI secara optimistik (di kartu daftar maupun halaman detail) lalu memulihkannya otomatis jika server menolak, dan daftar/detail tetap bisa ditinjau dari *cache* tersimpan saat perangkat kehilangan koneksi (*offline fallback*).
 
 ### 4. Location
 
@@ -178,6 +182,18 @@ Berikut alur pengintegrasian data antara aplikasi mobile dan backend web PWS:
 
 ---
 
+## Pratinjau Antarmuka (Mobile & Tablet)
+
+| Beranda (Mobile 390px) | Papan Berbagi (Mobile 390px) |
+| :---: | :---: |
+| ![Beranda Mobile](docs/screenshots/beranda_mobile.png) | ![Papan Berbagi Mobile](docs/screenshots/papan_berbagi_mobile.png) |
+
+| Papan Berbagi (Tablet 2 Kolom) | Detail Penawaran (Tablet Adaptif) |
+| :---: | :---: |
+| ![Papan Berbagi Tablet](docs/screenshots/papan_berbagi_tablet.png) | ![Detail Penawaran Tablet](docs/screenshots/detail_penawaran_tablet.png) |
+
+---
+
 ## Tautan Desain Figma
 
 https://www.figma.com/design/r3aIEwY6EmWnxDocq8Rrl3/Projek-PBP-B12?node-id=0-1&t=RJOL7DroOzRv7Kqf-1
@@ -213,9 +229,9 @@ Mode **Server Live** mengambil data dari REST API TitikLapar di PWS. Data invent
 
 Rute utama dikelola oleh `go_router`. Untuk mendemokan deep link SharedPost di Chrome, buka `http://localhost:56814/#/sharing/<id-penawaran>` dengan ID penawaran aktif. Tamu diarahkan ke halaman Masuk, lalu kembali ke detail penawaran yang sama setelah login.
 
-- **Presentasi** memakai layar dan widget Flutter di `lib/screens` dan `lib/widgets`. Papan Berbagi memakai satu kolom pada ponsel dan dua kolom pada layar lebar. Detail menempatkan foto di samping informasi pada tablet. Foto bertransisi dari thumbnail kartu saat detail dibuka dan mengikuti pengaturan pengurangan gerakan perangkat.
+- **Presentasi** memakai layar dan widget Flutter di `lib/screens` dan `lib/widgets`. Papan Berbagi memakai satu kolom pada ponsel dan dua kolom pada layar lebar (`>= 760px`). Detail menempatkan foto di samping informasi dengan AppBar adaptif selebar `1080px` pada tablet. Foto bertransisi dengan `Hero` dari thumbnail kartu saat detail dibuka, dilengkapi animasi interaktif (`AnimatedScale`, `AnimatedSwitcher`, `AnimatedSize`) yang mengikuti pengaturan pengurangan gerakan perangkat (`disableAnimations`).
 - **Aplikasi** mengelola sesi dan state di `lib/state`. Kasus penggunaan `LoadSharingMap` menggabungkan pin dari Location dengan penawaran milik sendiri dari SharedPost. [LoadSharingMap](lib/application/load_sharing_map.dart)
-- **Domain dan data.** Kontrak repository di `lib/domain` digunakan untuk profil, makanan, notifikasi, lokasi, dan SharedPost. Implementasi di `lib/services` menangani permintaan HTTP dan konversi respons DRF. `AppState` menyuntikkan implementasi yang dipakai saat aplikasi berjalan dan saat diuji. [Kontrak repository](lib/domain/repositories.dart)
+- **Domain dan data.** Kontrak repository di `lib/domain` digunakan untuk profil, makanan, notifikasi, lokasi, dan SharedPost (seluruh `lib/models/`, `lib/domain/`, dan `lib/application/` bebas dari import Flutter). Implementasi di `lib/services` menangani permintaan HTTP, konversi respons DRF, serta *offline cache fallback* per sesi token di `SharedPostApi`. `AppState` menyuntikkan implementasi yang dipakai saat aplikasi berjalan dan saat diuji. [Kontrak repository](lib/domain/repositories.dart)
 
 ---
 
@@ -225,14 +241,14 @@ Rute utama dikelola oleh `go_router`. Untuk mendemokan deep link SharedPost di C
 
 #### Alat, tujuan, dan ruang lingkup
 
-Disclosure ini mencakup pekerjaan Justin Evan Halim Saputra pada modul SharedPost dan integrasinya dengan modul terkait. OpenAI Codex digunakan untuk membaca kode yang sudah ada, menulis dan merevisi kode Dart, menyesuaikan tampilan Flutter, serta menjalankan analisis statis dan tes regresi.
+Disclosure ini mencakup pekerjaan Justin Evan Halim Saputra pada modul SharedPost dan integrasinya dengan modul terkait. OpenAI Codex dan Google Antigravity (Gemini) digunakan untuk membaca kode yang sudah ada, menulis dan merevisi kode Dart, menyelaraskan navigasi `go_router` & Clean Architecture, membuat aset logo aplikasi TitikLapar, menyesuaikan tampilan Flutter (mobile & tablet), serta menjalankan analisis statis, tes regresi, dan verifikasi build APK.
 
 Codex berkontribusi pada perubahan berikut.
 
 - **Beranda dan akses tamu.** Menggunakan Landing Page sebagai Beranda dan menyambungkan navigasi ke sesi login. Tamu dapat melihat contoh penawaran. Daftar penawaran asli, detail, dan pembuatan penawaran memerlukan login.
 - **Integrasi Flutter dan PWS.** Menghubungkan Profil, Makananku, Papan Berbagi, Peta Berbagi, Lokasi Tersimpan, dan Notifikasi melalui sesi yang sama. Implementasi memakai kontrak API Django untuk token, field JSON, serta perubahan status makanan ketika penawaran dibuat atau selesai. [Dokumentasi API TitikLapar](https://github.com/Projek-PBP-B-12/ProjekUTSPBP/blob/main/docs/api.md)
 - **Papan Berbagi dan tampilan inventori.** Membantu implementasi dialog kontak donor, membedakan kontrol radius dan pengurutan dari chip kategori, menambahkan thumbnail, merapikan jarak tombol, serta menampilkan label sisa waktu seperti **Besok · H-1** dan **3 hari · H-3**.
-- **Routing dan layout tablet.** Membantu memindahkan rute utama ke `go_router`, memisahkan kontrak repository dari adapter DRF, dan menguji deep link yang melewati login. SharedPost mendapat layout tablet dua kolom dan transisi foto dari kartu ke detail.
+- **Routing, caching offline, optimistic UI, dan layout tablet.** Membantu memindahkan seluruh rute utama (termasuk `/onboarding` dan autentikasi) ke `go_router`, memisahkan kontrak repository dari adapter DRF, menambahkan *offline cache fallback* per token dan *optimistic UI + rollback* pada kartu Papan Berbagi, menyelaraskan AppBar tablet, menambahkan logo kustom TitikLapar, dan menguji deep link yang melewati login. SharedPost mendapat layout tablet dua kolom dan animasi interaktif (`Hero`, `AnimatedScale`, `AnimatedSwitcher`, `AnimatedSize`) yang menghormati `disableAnimations`.
 
 #### Strategi prompt dan tinjauan pengguna
 
@@ -253,11 +269,12 @@ Justin menentukan aturan akses dan tampilan yang diinginkan, mengirim tangkapan 
 | **Perbaikan foto pertama belum mencakup semua layar.** Fallback gambar di Chrome bekerja dengan gambar uji, sementara tangkapan layar pengguna masih menunjukkan placeholder dan kartu daftar penawaran belum menyediakan tempat untuk foto. | Kartu daftar ditambah thumbnail. Kebijakan referrer Flutter Web diselaraskan dengan situs Django dan tombol **Buka foto** ditambahkan saat pemuatan inline gagal. Render ketiga komponen foto diperiksa di Chrome dengan host gambar uji yang menolak permintaan dengan referrer. Akses foto yang bergantung pada izin penyimpanan tetap mengikuti pengaturan host gambar. |
 | **Gangguan API pin semula terlihat seperti penawaran tanpa foto.** Foto dan jarak berasal dari endpoint pin yang terpisah dari daftar penawaran. | Daftar tetap bisa dibuka saat endpoint pin gagal dan sekarang memberi opsi **Coba lagi**. Detail mencoba mengambil ulang pin jika belum tersedia. Tes regresi memeriksa gangguan dan pemulihan layanan. |
 | **Tampilan awal lolos di viewport yang lebih lebar, lalu overflow pada lebar 320 piksel.** Penyebabnya adalah pembagian ruang pada kartu milik sendiri dan lebar dropdown pengurutan Makananku. | Badge dibatasi agar judul mendapat ruang, dan dropdown dibuat mengikuti lebar yang tersedia. Tes layar sempit juga memeriksa bahwa chip kategori dan filter memiliki jarak antarbaris. [Tes widget](test/widget_test.dart) · [Tes Papan Berbagi](test/shared_post_test.dart) |
+| **Callback `setState(() => _detail = _muat())` mengembalikan `Future`.** Saat tombol **Coba lagi** pada banner *offline cache* maupun gagal foto ditekan, panah ekspresi membuat `setState` menerima return `Future<Penawaran>` dan memicu assertion Flutter. | Ditemukan langsung oleh tes regresi *offline cache* baru. Diperbaiki dengan memisahkan metode `_muatUlang()` yang memanggil `_muat()` di luar ekspresi return `setState` untuk kedua lokasi retry di `DetailPenawaran`. |
 | **Tes dengan respons tiruan memiliki batas.** Tes widget dapat memeriksa navigasi, tampilan, dan respons terhadap kegagalan. Kesesuaian data antarplatform perlu diperiksa langsung pada deployment. | Akun sementara digunakan untuk memeriksa registrasi, login, lokasi bawaan, penyimpanan foto, publikasi penawaran, serta perubahan status menjadi **Sudah habis**. Foto yang sama dicek melalui API dan halaman situs. Akun dan data uji dihapus setelah pengujian. |
 
 #### Bukti pengujian
 
-- **Flutter.** Seluruh 54 tes lulus dan `dart analyze` tidak melaporkan masalah. Tes mencakup deep link saat pemulihan sesi dan setelah login, navigasi Profil ke Onboarding via `go_router`, layout ponsel dan tablet (termasuk AppBar adaptif), animasi `Hero` dan mode pengurangan gerakan, foto penawaran, pemulihan saat layanan foto gagal, pencarian frasa, batas radius, dan pemuatan enam kartu per klik. [Tes widget](test/widget_test.dart) · [Tes Papan Berbagi](test/shared_post_test.dart) · [Tes autentikasi](test/userprofile_auth_test.dart) · [Tes profil](test/userprofile_profile_test.dart)
+- **Flutter.** Seluruh 56 tes lulus dan `dart analyze` tidak melaporkan masalah. Tes mencakup deep link saat pemulihan sesi dan setelah login, navigasi Profil ke Onboarding via `go_router`, layout ponsel dan tablet (termasuk AppBar adaptif), animasi `Hero` dan mode pengurangan gerakan, *offline cache fallback* (daftar, detail, dan isolasi per token), *optimistic UI* + rollback pada kartu dan detail, foto penawaran, pemulihan saat layanan foto gagal, pencarian frasa, batas radius, dan pemuatan enam kartu per klik. [Tes widget](test/widget_test.dart) · [Tes Papan Berbagi](test/shared_post_test.dart) · [Tes autentikasi](test/userprofile_auth_test.dart) · [Tes profil](test/userprofile_profile_test.dart)
 - **PWS dan situs Django.** Pengujian langsung memakai akun donor dan penerima sementara untuk memeriksa foto Makananku, daftar, detail, lokasi, dan kontak donor. Penawaran dihapus dan dibuat lagi untuk menguji transisi **Ditawarkan → Tersimpan** dan **Ditawarkan → Sudah habis**. Kedua akun dihapus setelah tes. Suite lokal Django terkait API dan alur aplikasi juga lulus (242 tes).
 - **Perangkat dan browser.** Emulator Android digunakan untuk memeriksa Beranda dan alur tamu menuju login. Pengujian Chrome mencakup izin CORS pada port yang terdaftar dan render komponen foto dengan data uji. Alur transaksi dengan akun sementara diverifikasi langsung melalui API dan halaman Django.
 - **Build lokal.** Build Flutter Web release dan Gradle `assembleRelease` berhasil. APK lokal memakai tanda tangan debug sesuai pengaturan proyek.
