@@ -1,11 +1,11 @@
 {
-    "name": "projekuaspbp",
-    "short_name": "projekuaspbp",
+    "name": "TitikLapar",
+    "short_name": "TitikLapar",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#1D3530",
+    "theme_color": "#176D70",
+    "description": "Personal Food Tracker & Papan Pengumuman Spasial.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [
