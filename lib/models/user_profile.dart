@@ -103,8 +103,11 @@ class UserProfile {
   final String email;
   final String whatsappNumber;
   final String lineId;
-  final int? defaultLocationId;
+  final String? defaultLocationId;
   final bool expiryRemindersEnabled;
+
+  int? get defaultLocationIdInt =>
+      defaultLocationId != null ? int.tryParse(defaultLocationId!) : null;
 
   String get effectiveDisplayName =>
       displayName.trim().isNotEmpty ? displayName.trim() : username;
@@ -155,13 +158,17 @@ class UserProfile {
     bool expiryRemindersEnabled = true,
   }) {
     final rawDefaultLoc = json['default_location'];
-    final int? parsedDefaultLoc = rawDefaultLoc == null
-        ? null
-        : (rawDefaultLoc is int
-              ? rawDefaultLoc
-              : (rawDefaultLoc is num
-                    ? rawDefaultLoc.toInt()
-                    : int.tryParse(rawDefaultLoc.toString())));
+    String? parsedDefaultLoc;
+    if (rawDefaultLoc != null) {
+      if (rawDefaultLoc is num) {
+        parsedDefaultLoc = rawDefaultLoc.toInt().toString();
+      } else {
+        final text = rawDefaultLoc.toString().trim();
+        if (text.isNotEmpty) {
+          parsedDefaultLoc = text;
+        }
+      }
+    }
 
     final rawUserId = json['user_id'];
     final parsedUserId =
@@ -189,7 +196,7 @@ class UserProfile {
       'email': email.trim(),
       'whatsapp_number': whatsappNumber.trim(),
       'line_id': lineId.trim(),
-      'default_location': defaultLocationId,
+      'default_location': defaultLocationIdInt,
     };
   }
 
@@ -200,7 +207,7 @@ class UserProfile {
     String? email,
     String? whatsappNumber,
     String? lineId,
-    int? defaultLocationId,
+    String? defaultLocationId,
     bool clearDefaultLocation = false,
     bool? expiryRemindersEnabled,
   }) {
