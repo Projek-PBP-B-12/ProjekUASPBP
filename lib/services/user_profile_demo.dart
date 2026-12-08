@@ -1,4 +1,5 @@
 import '../models/donor_contact.dart';
+import '../models/saved_location.dart';
 import '../models/user_profile.dart';
 import 'api_client.dart';
 import 'user_profile_api.dart';
@@ -12,7 +13,7 @@ class _DemoAccount {
 
   String password;
   UserProfile profile;
-  List<ProfileLocationOption> locations;
+  List<SavedLocation> locations;
 }
 
 /// Offline parity service mimicking Django `userprofile` serializers & API rules.
@@ -27,11 +28,23 @@ class UserProfileDemoService implements UserProfileGateway {
         email: 'nadia@ui.ac.id',
         whatsappNumber: '6281234567890',
         lineId: 'nadia_pbp',
-        defaultLocationId: 1,
+        defaultLocationId: '1',
       ),
-      locations: const <ProfileLocationOption>[
-        ProfileLocationOption(id: 1, areaName: 'Beji, Depok'),
-        ProfileLocationOption(id: 2, areaName: 'Kukusan, Depok'),
+      locations: <SavedLocation>[
+        const SavedLocation(
+          id: '1',
+          ownerId: 1,
+          areaName: 'Beji, Depok',
+          latitude: -6.366000,
+          longitude: 106.822000,
+        ),
+        const SavedLocation(
+          id: '2',
+          ownerId: 1,
+          areaName: 'Kukusan, Depok',
+          latitude: -6.360500,
+          longitude: 106.815200,
+        ),
       ],
     );
 
@@ -46,7 +59,7 @@ class UserProfileDemoService implements UserProfileGateway {
         lineId: 'bima.depok',
         defaultLocationId: null,
       ),
-      locations: const <ProfileLocationOption>[],
+      locations: <SavedLocation>[],
     );
   }
 
@@ -55,6 +68,7 @@ class UserProfileDemoService implements UserProfileGateway {
   final Map<String, _DemoAccount> _accountsByUsername =
       <String, _DemoAccount>{};
   int _nextUserId = 3;
+  int _nextLocationId = 3;
   String? _activeUsername;
 
   _DemoAccount _requireActiveAccount() {
@@ -133,7 +147,7 @@ class UserProfileDemoService implements UserProfileGateway {
         displayName: cleanUsername,
         email: cleanEmail,
       ),
-      locations: const <ProfileLocationOption>[],
+      locations: <SavedLocation>[],
     );
     return RegisteredUser(id: newId, username: cleanUsername);
   }
@@ -176,7 +190,7 @@ class UserProfileDemoService implements UserProfileGateway {
     required String email,
     required String whatsappNumber,
     required String lineId,
-    int? defaultLocationId,
+    String? defaultLocationId,
     bool usePut = false,
     int? userId,
   }) async {
@@ -269,8 +283,82 @@ class UserProfileDemoService implements UserProfileGateway {
   }
 
   @override
-  Future<List<ProfileLocationOption>> getOwnLocations() async {
+  Future<List<SavedLocation>> getOwnLocations() async {
     final account = _requireActiveAccount();
-    return List<ProfileLocationOption>.unmodifiable(account.locations);
+    return List<SavedLocation>.unmodifiable(account.locations);
+  }
+
+  Future<SavedLocation> createLocation({
+    required String areaName,
+    required double latitude,
+    required double longitude,
+    bool makeDefault = false,
+  }) async {
+    final account = _requireActiveAccount();
+    final created = SavedLocation(
+      id: '${_nextLocationId++}',
+      ownerId: account.profile.userId,
+      areaName: areaName.trim(),
+      latitude: latitude,
+      longitude: longitude,
+    );
+    account.locations.add(created);
+    if (makeDefault) {
+      account.profile = account.profile.copyWith(defaultLocationId: created.id);
+    }
+    return created;
+  }
+
+  Future<SavedLocation> updateLocation(
+    String id, {
+    required String areaName,
+    required double latitude,
+    required double longitude,
+    bool makeDefault = false,
+  }) async {
+    final account = _requireActiveAccount();
+    final index = account.locations.indexWhere((loc) => loc.id == id);
+    if (index == -1) {
+      throw const ApiException(
+        statusCode: 404,
+        message: 'Lokasi tidak ditemukan.',
+      );
+    }
+    final updated = account.locations[index].copyWith(
+      areaName: areaName.trim(),
+      latitude: latitude,
+      longitude: longitude,
+    );
+    account.locations[index] = updated;
+    if (makeDefault) {
+      account.profile = account.profile.copyWith(defaultLocationId: id);
+    }
+    return updated;
+  }
+
+  Future<void> deleteLocation(String id) async {
+    final account = _requireActiveAccount();
+    final before = account.locations.length;
+    account.locations.removeWhere((loc) => loc.id == id);
+    if (account.locations.length == before) {
+      throw const ApiException(
+        statusCode: 404,
+        message: 'Lokasi tidak ditemukan.',
+      );
+    }
+    if (account.profile.defaultLocationId == id) {
+      account.profile = account.profile.copyWith(clearDefaultLocation: true);
+    }
+  }
+
+  Future<void> setDefaultLocation(String locationId) async {
+    final account = _requireActiveAccount();
+    if (!account.locations.any((loc) => loc.id == locationId)) {
+      throw const ApiException(
+        statusCode: 404,
+        message: 'Lokasi tidak ditemukan.',
+      );
+    }
+    account.profile = account.profile.copyWith(defaultLocationId: locationId);
   }
 }

@@ -1,4 +1,5 @@
 import '../models/donor_contact.dart';
+import '../models/saved_location.dart';
 import '../models/user_profile.dart';
 import 'api_client.dart';
 
@@ -24,7 +25,7 @@ abstract class UserProfileGateway {
     required String email,
     required String whatsappNumber,
     required String lineId,
-    int? defaultLocationId,
+    String? defaultLocationId,
     bool usePut = false,
     int? userId,
   });
@@ -33,7 +34,7 @@ abstract class UserProfileGateway {
 
   Future<DonorContact> getDonorContact(int userId);
 
-  Future<List<ProfileLocationOption>> getOwnLocations();
+  Future<List<SavedLocation>> getOwnLocations();
 }
 
 /// REST API client for `userprofile/api.py` endpoints via [TitikApiClient].
@@ -104,7 +105,7 @@ class UserProfileApi implements UserProfileGateway {
     required String email,
     required String whatsappNumber,
     required String lineId,
-    int? defaultLocationId,
+    String? defaultLocationId,
     bool usePut = false,
     int? userId,
   }) async {
@@ -112,7 +113,9 @@ class UserProfileApi implements UserProfileGateway {
       'email': email.trim(),
       'whatsapp_number': whatsappNumber.trim(),
       'line_id': lineId.trim(),
-      'default_location': defaultLocationId,
+      'default_location': defaultLocationId != null
+          ? int.tryParse(defaultLocationId)
+          : null,
     };
     final decoded = usePut
         ? await _client.putJson(
@@ -150,14 +153,14 @@ class UserProfileApi implements UserProfileGateway {
   }
 
   @override
-  Future<List<ProfileLocationOption>> getOwnLocations() async {
+  Future<List<SavedLocation>> getOwnLocations() async {
     final rows = await _client.getAllPaginated(
       '/api/locations/',
       includeAuth: true,
     );
     return rows
-        .map(ProfileLocationOption.fromJson)
-        .where((loc) => loc.id > 0)
+        .map(SavedLocation.fromJson)
+        .where((loc) => loc.id.isNotEmpty)
         .toList(growable: false);
   }
 }

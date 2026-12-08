@@ -2,7 +2,6 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:projekuaspbp/models/donor_contact.dart';
@@ -46,10 +45,6 @@ Widget _wrapWithAppState(AppState state, Widget child) {
 }
 
 void main() {
-  setUpAll(() {
-    GoogleFonts.config.allowRuntimeFetching = false;
-  });
-
   group('Model & ApiConfig unit tests', () {
     test('UserProfile.fromJson parses int, string, null default_location, and userId override', () {
       final fromInt = UserProfile.fromJson(<String, dynamic>{
@@ -61,7 +56,8 @@ void main() {
       }, userId: 42);
       expect(fromInt.userId, 42);
       expect(fromInt.username, 'nadia');
-      expect(fromInt.defaultLocationId, 5);
+      expect(fromInt.defaultLocationId, '5');
+      expect(fromInt.defaultLocationIdInt, 5);
       expect(fromInt.toPatchJson(), <String, dynamic>{
         'email': 'nadia@ui.ac.id',
         'whatsapp_number': '6281234567890',
@@ -76,7 +72,7 @@ void main() {
         'line_id': '',
         'default_location': '12',
       });
-      expect(fromString.defaultLocationId, 12);
+      expect(fromString.defaultLocationId, '12');
 
       final fromNull = UserProfile.fromJson(<String, dynamic>{
         'username': 'citra',
@@ -380,7 +376,7 @@ void main() {
 
       final profile = await api.getProfile(userId: 99);
       expect(profile.userId, 99);
-      expect(profile.defaultLocationId, 3);
+      expect(profile.defaultLocationId, '3');
 
       final patched = await api.updateProfile(
         email: 'baru@ui.ac.id',
@@ -420,7 +416,7 @@ void main() {
       expect(contact.whatsappUrl, 'https://wa.me/6285711112222');
 
       final locations = await api.getOwnLocations();
-      expect(locations.map((e) => e.id).toList(), <int>[3, 4]);
+      expect(locations.map((e) => e.id).toList(), <String>['3', '4']);
       expect(
         methods,
         containsAll(<String>[
@@ -486,7 +482,7 @@ void main() {
       expect(state.isAuthenticated, isTrue);
       expect(state.token, 'live-tok-1');
       expect(state.userId, 7);
-      expect(state.profile?.defaultLocationId, 10);
+      expect(state.profile.defaultLocationId, '10');
       expect(state.defaultLocation?.areaName, 'Pondok Cina');
       expect((await storage.load()).hasToken, isTrue);
 
@@ -499,7 +495,8 @@ void main() {
       allowDelete = true;
       await state.deleteAccount(password: 'benar', confirm: true);
       expect(state.isAuthenticated, isFalse);
-      expect(state.profile, isNull);
+      expect(state.hasProfile, isFalse);
+      expect(state.profile.username, isEmpty);
       expect((await storage.load()).hasToken, isFalse);
 
       await state.login(username: 'nadia', password: 'TitikLapar2026!');
@@ -518,7 +515,8 @@ void main() {
       );
       expect(state.apiConfig.isLocalDemo, isTrue);
       expect(state.isAuthenticated, isFalse);
-      expect(state.profile, isNull);
+      expect(state.hasProfile, isFalse);
+      expect(state.profile.username, isEmpty);
     });
   });
 
