@@ -131,6 +131,19 @@ class StatusBadge extends StatelessWidget {
     );
   }
 
+  /// Shows the number of calendar days left before a shared offer expires.
+  factory StatusBadge.batasPenawaran(int hari) {
+    final (label, variant) = switch (hari) {
+      < 0 => ('Lewat ${hari.abs()} hari', StatusBadgeVariant.danger),
+      0 => ('Hari ini', StatusBadgeVariant.danger),
+      1 => ('Besok · H-1', StatusBadgeVariant.danger),
+      3 => ('3 hari · H-3', StatusBadgeVariant.warning),
+      2 => ('2 hari lagi', StatusBadgeVariant.warning),
+      _ => ('$hari hari lagi', StatusBadgeVariant.safe),
+    };
+    return StatusBadge(label: label, variant: variant, compact: true);
+  }
+
   /// Creates a badge representing [EmailStatus] delivery state.
   factory StatusBadge.fromEmailStatus(
     EmailStatus status, {

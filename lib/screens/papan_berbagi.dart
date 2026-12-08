@@ -34,6 +34,7 @@ class PapanBerbagi extends StatefulWidget {
 
 class _PapanBerbagiState extends State<PapanBerbagi> {
   static const _jedaPencarian = Duration(milliseconds: 350);
+  static const _ukuranHalaman = 6;
   late final AppState? _session = AppStateScope.maybeRead(context);
   late final SharedPostApi _api =
       widget.api ?? _session?.sharedPostApi ?? SharedPostApi();
@@ -48,6 +49,8 @@ class _PapanBerbagiState extends State<PapanBerbagi> {
   RadiusPenawaran _radius = RadiusPenawaran.dua;
   UrutanPenawaran _urutan = UrutanPenawaran.terdekat;
   bool _jarakTersedia = false;
+  bool _pinGagal = false;
+  int _batasTampil = _ukuranHalaman;
   HalamanPenawaran? _halaman;
   bool _memuat = false;
   String? _pesanGagal;
@@ -79,6 +82,8 @@ class _PapanBerbagiState extends State<PapanBerbagi> {
       if (mulaiUlang) {
         _halaman = null;
         _penawaran.clear();
+        _batasTampil = _ukuranHalaman;
+        _pinGagal = false;
       }
     });
 
@@ -101,6 +106,7 @@ class _PapanBerbagiState extends State<PapanBerbagi> {
         }
         _halaman = hasil;
         _jarakTersedia = hasil.jarakTersedia;
+        if (!lanjutan) _pinGagal = hasil.pinGagal;
       });
     } on SharedPostException catch (error) {
       if (!mounted || permintaan != _nomorMuat) return;
@@ -113,6 +119,11 @@ class _PapanBerbagiState extends State<PapanBerbagi> {
         setState(() => _memuat = false);
       }
     }
+  }
+
+  void _tampilkanLanjutan() {
+    setState(() => _batasTampil += _ukuranHalaman);
+    if (_penawaran.length < _batasTampil) _muat(lanjutan: true);
   }
 
   void _ubahPencarian(String nilai) {
@@ -238,7 +249,7 @@ class _PapanBerbagiState extends State<PapanBerbagi> {
 
   @override
   Widget build(BuildContext context) {
-    final penawaran = _penawaran.values.toList(growable: false);
+    final penawaran = _penawaran.values.take(_batasTampil).toList();
     return Scaffold(
       backgroundColor: AppColors.canvas,
       appBar: const MainAppBar(title: 'TitikLapar'),
@@ -249,7 +260,7 @@ class _PapanBerbagiState extends State<PapanBerbagi> {
             constraints: const BoxConstraints(maxWidth: 560),
             child: RefreshIndicator(
               color: AppColors.teal,
-              onRefresh: _muat,
+              onRefresh: () => _muat(mulaiUlang: true),
               child: ListView.builder(
                 key: const PageStorageKey('papan-berbagi'),
                 physics: const AlwaysScrollableScrollPhysics(),
@@ -332,6 +343,13 @@ class _PapanBerbagiState extends State<PapanBerbagi> {
         ],
       ),
       const SizedBox(height: 12),
+      if (_pinGagal && _penawaran.isNotEmpty) ...[
+        PesanBerbagi(
+          pesan: 'Foto dan jarak penawaran gagal dimuat.',
+          onRetry: () => _muat(mulaiUlang: true),
+        ),
+        const SizedBox(height: 12),
+      ],
     ],
   );
 
@@ -480,7 +498,7 @@ class _PapanBerbagiState extends State<PapanBerbagi> {
             ),
           ],
         ),
-        if (!_jarakTersedia && (_halaman?.jumlah ?? 0) > 0) ...[
+        if (!_jarakTersedia && !_pinGagal && (_halaman?.jumlah ?? 0) > 0) ...[
           const SizedBox(height: 6),
           Text(
             'Jarak belum tersedia. Periksa lokasi bawaan di Profil.',
@@ -571,9 +589,10 @@ class _PapanBerbagiState extends State<PapanBerbagi> {
           : 'Belum ada penawaran aktif.';
       return PesanBerbagi(pesan: pesan);
     }
-    if (_halaman?.halamanBerikutnya != null) {
+    if (_penawaran.length > _batasTampil ||
+        _halaman?.halamanBerikutnya != null) {
       return OutlinedButton(
-        onPressed: () => _muat(lanjutan: true),
+        onPressed: _tampilkanLanjutan,
         style: GayaBerbagi.tombolGaris(
           tinggi: 34,
           warna: AppColors.teal,

@@ -11,6 +11,7 @@ class Penawaran {
     this.namaPemilik,
     this.lokasiId,
     this.pin,
+    this.pinGagal = false,
   });
 
   final int id;
@@ -23,20 +24,23 @@ class Penawaran {
   final String? namaPemilik;
   final int? lokasiId;
   final PinPenawaran? pin;
+  final bool pinGagal;
 
-  bool get tersedia {
+  bool get tersedia => aktif && hariKeBatas(kedaluwarsa) >= 0;
+
+  static int hariKeBatas(DateTime tanggal) {
     // Django menggunakan tanggal Asia/Jakarta untuk ketersediaan penawaran.
     final sekarang = DateTime.now().toUtc().add(const Duration(hours: 7));
     final hariIni = DateTime.utc(sekarang.year, sekarang.month, sekarang.day);
-    final batas = DateTime.utc(
-      kedaluwarsa.year,
-      kedaluwarsa.month,
-      kedaluwarsa.day,
-    );
-    return aktif && !batas.isBefore(hariIni);
+    final batas = DateTime.utc(tanggal.year, tanggal.month, tanggal.day);
+    return batas.difference(hariIni).inDays;
   }
 
-  factory Penawaran.fromJson(Map<String, dynamic> json, {PinPenawaran? pin}) {
+  factory Penawaran.fromJson(
+    Map<String, dynamic> json, {
+    PinPenawaran? pin,
+    bool pinGagal = false,
+  }) {
     final id = json['id'];
     final nama = json['food_name'];
     final area = json['area_name'];
@@ -69,6 +73,7 @@ class Penawaran {
           : null,
       lokasiId: json['location'] is int ? json['location'] as int : null,
       pin: pin,
+      pinGagal: pinGagal,
     );
   }
 }
@@ -206,12 +211,14 @@ class HalamanPenawaran {
     required this.jumlah,
     required this.halamanBerikutnya,
     required this.pin,
+    this.pinGagal = false,
   });
 
   final List<Penawaran> penawaran;
   final int jumlah;
   final int? halamanBerikutnya;
   final Map<int, PinPenawaran> pin;
+  final bool pinGagal;
 
   bool get jarakTersedia => pin.values.any((lokasi) => lokasi.jarakKm != null);
 }

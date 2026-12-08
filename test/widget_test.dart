@@ -10,11 +10,61 @@ import 'package:projekuaspbp/screens/auth/login_screen.dart';
 import 'package:projekuaspbp/screens/detail_penawaran.dart';
 import 'package:projekuaspbp/screens/form_penawaran.dart';
 import 'package:projekuaspbp/screens/landing_page.dart';
+import 'package:projekuaspbp/screens/makananku/makananku.dart';
+import 'package:projekuaspbp/screens/makananku/tambah_makanan.dart';
 import 'package:projekuaspbp/screens/papan_berbagi.dart';
+import 'package:projekuaspbp/theme/app_spacing.dart';
+import 'package:projekuaspbp/theme/app_theme.dart';
 import 'package:projekuaspbp/widgets/left_drawer.dart';
 import 'package:projekuaspbp/state/app_state.dart';
 
 void main() {
+  for (final (label, screen) in [
+    ('kategori Tambah Makanan', const TambahMakananScreen()),
+    ('filter Makananku', const MakanankuScreen()),
+  ]) {
+    testWidgets('$label memberi jarak antarbaris di layar sempit', (
+      tester,
+    ) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 844);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      final state = AppState(
+        httpClient: MockClient(
+          (_) async => http.Response('{"results":[]}', 200),
+        ),
+      );
+      await tester.pumpWidget(
+        AppStateScope(
+          state: state,
+          child: MaterialApp(theme: AppTheme.light, home: screen),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final chips = find.byType(ChoiceChip);
+      final rows = <double, double>{};
+      for (final index in Iterable<int>.generate(chips.evaluate().length)) {
+        final bounds = tester.getRect(chips.at(index));
+        rows.update(
+          bounds.top,
+          (bottom) => bottom > bounds.bottom ? bottom : bounds.bottom,
+          ifAbsent: () => bounds.bottom,
+        );
+      }
+      final tops = rows.keys.toList()..sort();
+      expect(tops.length, greaterThan(1));
+      for (var index = 1; index < tops.length; index++) {
+        expect(
+          tops[index] - rows[tops[index - 1]]!,
+          greaterThanOrEqualTo(AppSpacing.sm),
+        );
+      }
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('Beranda menyediakan rute Papan Berbagi di drawer', (
     tester,
   ) async {

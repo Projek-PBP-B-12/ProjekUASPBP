@@ -140,12 +140,15 @@ class _TambahMakananScreenState extends State<TambahMakananScreen> {
                       const SizedBox(height: AppSpacing.sm),
                       Wrap(
                         spacing: AppSpacing.sm,
+                        runSpacing: AppSpacing.sm,
                         children: [
                           for (final category in FoodCategory.values)
                             ChoiceChip(
                               avatar: Icon(category.icon, size: 16),
                               label: Text(category.label),
                               selected: _category == category,
+                              showCheckmark: false,
+                              visualDensity: VisualDensity.standard,
                               onSelected: _saving
                                   ? null
                                   : (_) => setState(() => _category = category),
@@ -207,6 +210,8 @@ class _TambahMakananScreenState extends State<TambahMakananScreen> {
                         decoration: InputDecoration(
                           labelText: 'URL foto (opsional)',
                           hintText: 'https://…',
+                          helperText: 'Gunakan URL gambar langsung atau tautan Google Drive yang dapat dibuka publik.',
+                          helperMaxLines: 2,
                           errorText: _fields['image_url']?.first,
                         ),
                         validator: (value) =>

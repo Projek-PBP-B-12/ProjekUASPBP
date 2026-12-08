@@ -190,10 +190,14 @@ class _MakanankuScreenState extends State<MakanankuScreen> {
                 const SizedBox(height: AppSpacing.md),
                 DropdownButtonFormField<_Urutan>(
                   initialValue: _sort,
+                  isExpanded: true,
                   decoration: const InputDecoration(labelText: 'Urutkan'),
                   items: [
                     for (final item in _Urutan.values)
-                      DropdownMenuItem(value: item, child: Text(item.label)),
+                      DropdownMenuItem(
+                        value: item,
+                        child: Text(item.label, overflow: TextOverflow.ellipsis),
+                      ),
                   ],
                   onChanged: (value) {
                     if (value != null) setState(() => _sort = value);
@@ -202,6 +206,7 @@ class _MakanankuScreenState extends State<MakanankuScreen> {
                 const SizedBox(height: AppSpacing.md),
                 Wrap(
                   spacing: AppSpacing.sm,
+                  runSpacing: AppSpacing.sm,
                   children: [
                     for (final value in <FoodStatus?>[
                       null,
@@ -210,6 +215,8 @@ class _MakanankuScreenState extends State<MakanankuScreen> {
                       ChoiceChip(
                         label: Text(value?.label ?? 'Semua'),
                         selected: _status == value,
+                        showCheckmark: false,
+                        visualDensity: VisualDensity.standard,
                         onSelected: (_) => setState(() => _status = value),
                       ),
                   ],

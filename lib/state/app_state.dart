@@ -63,6 +63,7 @@ class AppState extends ChangeNotifier {
     sharedPostApi = SharedPostApi(
       baseUrlProvider: () => Uri.parse(_apiConfig.normalizedBaseUrl),
       readToken: () => _token,
+      readDefaultLocation: () => defaultLocation,
       client: httpClient,
     );
   }

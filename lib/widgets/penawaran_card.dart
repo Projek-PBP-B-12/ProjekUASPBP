@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/link.dart';
 
+import '../models/food_item.dart';
 import '../models/penawaran.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_theme.dart';
 import 'editorial_card.dart';
+import 'status_badge.dart';
 
 abstract final class GayaBerbagi {
   static const kanvas = AppColors.canvas;
@@ -123,10 +126,7 @@ abstract final class GayaBerbagi {
   }
 
   static String batas(DateTime nilai) {
-    final jakarta = DateTime.now().toUtc().add(const Duration(hours: 7));
-    final hariIni = DateTime.utc(jakarta.year, jakarta.month, jakarta.day);
-    final tanggalBatas = DateTime.utc(nilai.year, nilai.month, nilai.day);
-    return switch (tanggalBatas.difference(hariIni).inDays) {
+    return switch (Penawaran.hariKeBatas(nilai)) {
       0 => 'Hari ini',
       1 => 'Besok',
       _ => tanggal(nilai),
@@ -142,13 +142,18 @@ abstract final class GayaBerbagi {
 }
 
 class FotoPenawaran extends StatelessWidget {
-  const FotoPenawaran({super.key, required this.penawaran});
+  const FotoPenawaran({
+    super.key,
+    required this.penawaran,
+    this.ringkas = false,
+  });
 
   final Penawaran penawaran;
+  final bool ringkas;
 
   @override
   Widget build(BuildContext context) {
-    final foto = penawaran.pin?.foto;
+    final foto = normalizePhotoUrl(penawaran.pin?.foto?.toString());
     final jarak = GayaBerbagi.jarak(penawaran.pin?.jarakKm);
     final kategori = penawaran.pin?.kategori;
     final roti = switch (kategori?.trim().toLowerCase()) {
@@ -158,21 +163,23 @@ class FotoPenawaran extends StatelessWidget {
     final placeholder = ColoredBox(
       color: AppColors.olive,
       child: Align(
-        alignment: Alignment(0, 0.61),
+        alignment: ringkas ? Alignment.center : const Alignment(0, 0.61),
         child: roti
-            ? GayaBerbagi.ikon('bread', 44)
-            : const Icon(
+            ? GayaBerbagi.ikon('bread', ringkas ? 28 : 44)
+            : Icon(
                 Icons.restaurant_outlined,
-                size: 38,
+                size: ringkas ? 26 : 38,
                 color: AppColors.teal,
               ),
       ),
     );
     return ClipRRect(
-      borderRadius: BorderRadius.circular(AppSpacing.radiusLg),
+      borderRadius: BorderRadius.circular(
+        ringkas ? AppSpacing.radiusMd : AppSpacing.radiusLg,
+      ),
       child: SizedBox(
-        height: 146,
-        width: double.infinity,
+        height: ringkas ? 72 : 232,
+        width: ringkas ? 72 : double.infinity,
         child: Stack(
           fit: StackFit.expand,
           children: [
@@ -180,40 +187,63 @@ class FotoPenawaran extends StatelessWidget {
               placeholder
             else
               Image.network(
-                foto.toString(),
+                foto,
                 fit: BoxFit.cover,
+                webHtmlElementStrategy: WebHtmlElementStrategy.fallback,
                 semanticLabel: 'Foto ${penawaran.namaMakanan}',
-                errorBuilder: (_, _, _) => placeholder,
+                errorBuilder: (_, _, _) => ringkas
+                    ? placeholder
+                    : Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          placeholder,
+                          Align(
+                            alignment: Alignment.topRight,
+                            child: Padding(
+                              padding: const EdgeInsets.all(AppSpacing.sm),
+                              child: Link(
+                                uri: Uri.parse(foto),
+                                target: LinkTarget.blank,
+                                builder: (_, buka) => FilledButton.tonal(
+                                  onPressed: buka,
+                                  child: const Text('Buka foto'),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                 frameBuilder: (context, image, frame, synchronous) =>
                     !synchronous && frame == null ? placeholder : image,
               ),
-            Positioned(
-              bottom: 14,
-              left: 14,
-              right: 14,
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Align(
-                      alignment: AlignmentDirectional.centerStart,
-                      child: kategori != null
-                          ? _LabelPenawaran(
-                              label: kategori,
-                              warna: AppColors.surface,
-                              teks: AppColors.textPrimary,
-                            )
-                          : const SizedBox.shrink(),
+            if (!ringkas)
+              Positioned(
+                bottom: 14,
+                left: 14,
+                right: 14,
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: kategori != null
+                            ? _LabelPenawaran(
+                                label: kategori,
+                                warna: AppColors.surface,
+                                teks: AppColors.textPrimary,
+                              )
+                            : const SizedBox.shrink(),
+                      ),
                     ),
-                  ),
-                  if (jarak != null)
-                    _LabelPenawaran(
-                      label: jarak,
-                      warna: AppColors.teal,
-                      teks: AppColors.surface,
-                    ),
-                ],
+                    if (jarak != null)
+                      _LabelPenawaran(
+                        label: jarak,
+                        warna: AppColors.teal,
+                        teks: AppColors.surface,
+                      ),
+                  ],
+                ),
               ),
-            ),
           ],
         ),
       ),
@@ -283,31 +313,66 @@ class PenawaranCard extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              FotoPenawaran(penawaran: penawaran, ringkas: true),
+              const SizedBox(width: AppSpacing.md),
               Expanded(
-                child: Text(
-                  penawaran.namaMakanan,
-                  style: GayaBerbagi.judul(15),
-                ),
-              ),
-              if (milikSendiri || jarak != null) ...[
-                const SizedBox(width: 8),
-                _LabelPenawaran(
-                  label: milikSendiri ? 'Penawaran Saya' : jarak!,
-                  warna: milikSendiri ? AppColors.lime : AppColors.tealTint,
-                  teks: milikSendiri ? AppColors.textPrimary : AppColors.teal,
-                ),
-              ],
-            ],
-          ),
-          const SizedBox(height: 7),
-          Row(
-            children: [
-              GayaBerbagi.ikon('clock', 14),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Text(
-                  '${GayaBerbagi.batas(penawaran.kedaluwarsa)} • ${penawaran.area}',
-                  style: GayaBerbagi.isi(warna: AppColors.textSecondary),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    LayoutBuilder(
+                      builder: (context, constraints) => Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: Text(
+                              penawaran.namaMakanan,
+                              style: GayaBerbagi.judul(15),
+                            ),
+                          ),
+                          const SizedBox(width: AppSpacing.sm),
+                          ConstrainedBox(
+                            constraints: BoxConstraints(
+                              maxWidth: constraints.maxWidth * 0.65,
+                            ),
+                            child: StatusBadge.batasPenawaran(
+                              Penawaran.hariKeBatas(penawaran.kedaluwarsa),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 7),
+                    Row(
+                      children: [
+                        const Icon(
+                          Icons.place_outlined,
+                          size: 14,
+                          color: AppColors.textSecondary,
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            penawaran.area,
+                            style: GayaBerbagi.isi(
+                              warna: AppColors.textSecondary,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (milikSendiri || jarak != null) ...[
+                      const SizedBox(height: 8),
+                      _LabelPenawaran(
+                        label: milikSendiri ? 'Penawaran Saya' : jarak!,
+                        warna: milikSendiri
+                            ? AppColors.lime
+                            : AppColors.tealTint,
+                        teks: milikSendiri
+                            ? AppColors.textPrimary
+                            : AppColors.teal,
+                      ),
+                    ],
+                  ],
                 ),
               ),
             ],

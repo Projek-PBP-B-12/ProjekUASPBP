@@ -8,6 +8,7 @@ import '../widgets/editorial_card.dart';
 import '../widgets/info_callout.dart';
 import '../widgets/kontak_donor_dialog.dart';
 import '../widgets/penawaran_card.dart';
+import '../widgets/status_badge.dart';
 import 'form_penawaran.dart';
 
 class DetailPenawaran extends StatefulWidget {
@@ -40,6 +41,7 @@ class _DetailPenawaranState extends State<DetailPenawaran> {
       final penawaran = await widget.api.detail(
         widget.ringkasan.id,
         pin: widget.ringkasan.pin,
+        userId: widget.userId,
       );
       if (mounted && !penawaran.tersedia) widget.onTidakTersedia?.call();
       return penawaran;
@@ -188,6 +190,13 @@ class _DetailPenawaranState extends State<DetailPenawaran> {
       padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
       children: [
         FotoPenawaran(penawaran: penawaran),
+        if (penawaran.pinGagal) ...[
+          const SizedBox(height: 8),
+          PesanBerbagi(
+            pesan: 'Foto penawaran gagal dimuat.',
+            onRetry: () => setState(() => _detail = _muat()),
+          ),
+        ],
         const SizedBox(height: 14),
         Text(penawaran.namaMakanan, style: GayaBerbagi.judul(22)),
         const SizedBox(height: 12),
@@ -209,7 +218,14 @@ class _DetailPenawaranState extends State<DetailPenawaran> {
               const SizedBox(height: 10),
               _BarisDetail(
                 'Perkiraan batas',
-                GayaBerbagi.batas(penawaran.kedaluwarsa),
+                GayaBerbagi.tanggal(penawaran.kedaluwarsa),
+              ),
+              const SizedBox(height: 6),
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: StatusBadge.batasPenawaran(
+                  Penawaran.hariKeBatas(penawaran.kedaluwarsa),
+                ),
               ),
               const SizedBox(height: 10),
               _BarisDetail('Petunjuk', penawaran.petunjuk),

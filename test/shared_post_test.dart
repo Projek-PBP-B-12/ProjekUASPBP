@@ -9,6 +9,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:projekuaspbp/main.dart';
 import 'package:projekuaspbp/models/penawaran.dart';
+import 'package:projekuaspbp/models/saved_location.dart';
 import 'package:projekuaspbp/screens/beranda.dart';
 import 'package:projekuaspbp/screens/lokasi_tersimpan.dart';
 import 'package:projekuaspbp/screens/makananku/makananku.dart';
@@ -18,6 +19,7 @@ import 'package:projekuaspbp/services/shared_post_api.dart';
 import 'package:projekuaspbp/services/session_storage.dart';
 import 'package:projekuaspbp/state/app_state.dart';
 import 'package:projekuaspbp/widgets/penawaran_card.dart';
+import 'package:projekuaspbp/widgets/status_badge.dart';
 
 final _tanggalKedaluwarsa = DateTime.now()
     .toUtc()
@@ -992,7 +994,7 @@ void main() {
   for (final berhasil in [true, false]) {
     testWidgets(
       berhasil
-          ? 'detail menampilkan foto penawaran'
+          ? 'daftar dan detail memakai foto dan batas waktu yang sama'
           : 'detail tetap memakai placeholder saat foto gagal dimuat',
       (tester) async {
         tester.view.devicePixelRatio = 1;
@@ -1030,6 +1032,23 @@ void main() {
 
         await tester.pumpWidget(MaterialApp(home: PapanBerbagi(api: api)));
         await tester.pumpAndSettle();
+        expect(find.text('3 hari · H-3'), findsOneWidget);
+        final thumbnail = find.byWidgetPredicate(
+          (widget) => widget is FotoPenawaran && widget.ringkas,
+        );
+        final badge = find.widgetWithText(StatusBadge, '3 hari · H-3');
+        final judul = find.text('Roti gandum');
+        expect(tester.getTopLeft(badge).dy, tester.getTopLeft(thumbnail).dy);
+        expect(
+          tester.getTopLeft(badge).dx,
+          greaterThan(tester.getTopLeft(judul).dx),
+        );
+        expect(tester.getSize(thumbnail).height, 72);
+        final gambarKartu = find.descendant(
+          of: thumbnail,
+          matching: find.byType(Image),
+        );
+        expect(tester.widget<Image>(gambarKartu).image, sumber);
         final lihatDetail = find.text('Lihat Detail');
         await tester.ensureVisible(lihatDetail);
         await tester.pumpAndSettle();
@@ -1037,12 +1056,14 @@ void main() {
         await tester.pumpAndSettle();
 
         final foto = find.byType(FotoPenawaran);
+        expect(tester.getSize(foto).height, 232);
         final gambar = find.descendant(of: foto, matching: find.byType(Image));
         final placeholder = find.descendant(
           of: foto,
           matching: find.byIcon(Icons.restaurant_outlined),
         );
         expect(find.text('Detail Penawaran'), findsOneWidget);
+        expect(find.text('3 hari · H-3'), findsOneWidget);
         expect(tester.widget<Image>(gambar).image, sumber);
         expect(placeholder, findsOneWidget);
 
@@ -1062,6 +1083,7 @@ void main() {
           frame.completeError(StateError('Foto gagal dimuat.'));
           await tester.pumpAndSettle();
           expect(placeholder, findsOneWidget);
+          expect(find.text('Buka foto'), findsOneWidget);
           expect(tester.takeException(), isNull);
         }
       },
@@ -1207,10 +1229,16 @@ void main() {
     'kesalahan daftar dapat dicoba lagi dan data pin bersifat opsional',
     (tester) async {
       var jumlahRequest = 0;
+      var jumlahPin = 0;
       final api = SharedPostApi(
         client: MockClient((request) async {
           if (request.url.path == '/api/locations/pins/') {
-            return jsonResponse({'detail': 'Tidak tersedia'}, 503);
+            jumlahPin++;
+            return jumlahPin == 1
+                ? jsonResponse({'detail': 'Tidak tersedia'}, 503)
+                : jsonResponse([
+                    {'id': 8, 'distance_km': 1.1},
+                  ]);
           }
           jumlahRequest++;
           if (jumlahRequest == 1) return jsonResponse({}, 500);
@@ -1229,7 +1257,7 @@ void main() {
       await tester.tap(find.text('Coba lagi'));
       await tester.pumpAndSettle();
       expect(find.text('Roti gandum'), findsOneWidget);
-      expect(find.textContaining('• Beji'), findsOneWidget);
+      expect(find.text('Beji'), findsOneWidget);
       expect(find.text('Semua area'), findsOneWidget);
       expect(find.text('Terbaru'), findsOneWidget);
       final tombolRadius = tester.widget<PopupMenuButton<RadiusPenawaran>>(
@@ -1237,8 +1265,135 @@ void main() {
       );
       expect(tombolRadius.enabled, isFalse);
       expect(jumlahRequest, 2);
+      expect(
+        find.text('Foto dan jarak penawaran gagal dimuat.'),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.text('Coba lagi'));
+      await tester.pumpAndSettle();
+      expect(find.text('Foto dan jarak penawaran gagal dimuat.'), findsNothing);
+      expect(find.text('Radius 2 km'), findsOneWidget);
+      expect(find.text('Roti gandum'), findsOneWidget);
+      expect(jumlahPin, 2);
     },
   );
+
+  test('radius memakai jarak asli dan pencarian memakai frasa utuh', () async {
+    final api = SharedPostApi(
+      readDefaultLocation: () => const SavedLocation(
+        id: '1',
+        areaName: 'Beji',
+        latitude: -0.000001,
+        longitude: 0,
+      ),
+      client: MockClient((request) async {
+        if (request.url.path == '/api/locations/pins/') {
+          return jsonResponse([
+            {'id': 1, 'latitude': '0.009', 'longitude': '0', 'distance_km': 1},
+            {
+              'id': 2,
+              'latitude': '0.008',
+              'longitude': '0',
+              'distance_km': 0.89,
+            },
+          ]);
+        }
+        expect(request.url.queryParameters['search'], '"Roti, gandum"');
+        return jsonResponse({
+          'count': 2,
+          'next': null,
+          'results': [
+            penawaran(1, 'Roti, gandum utara', 'Ambil di lobi.'),
+            penawaran(2, 'Roti, gandum selatan', 'Ambil di lobi.'),
+          ],
+        });
+      }),
+    );
+
+    final halaman = await api.daftar(
+      kataKunci: '  Roti, gandum  ',
+      radius: RadiusPenawaran.satu,
+      urutan: UrutanPenawaran.terdekat,
+    );
+    expect(halaman.pin[1]?.jarakKm, greaterThan(1));
+    expect(halaman.penawaran.single.id, 2);
+  });
+
+  test(
+    'detail mengambil ulang pin dan hanya membaca makanan pemilik sesi',
+    () async {
+      const url = 'https://test.example/roti.png';
+      final ringkasan = {
+        ...penawaran(7, 'Roti', 'Ambil di lobi.'),
+        'owner': 12,
+        'food_item': 6,
+      };
+      var pinTersedia = false;
+      var aksesMakanan = 0;
+      final api = SharedPostApi(
+        client: MockClient((request) async {
+          switch (request.url.path) {
+            case '/api/posts/7/':
+              return jsonResponse(ringkasan);
+            case '/api/locations/pins/':
+              return pinTersedia
+                  ? jsonResponse([
+                      {'id': 7, 'photo_url': url},
+                    ])
+                  : jsonResponse({}, 503);
+            case '/api/foods/6/':
+              aksesMakanan++;
+              return jsonResponse({'image_url': url});
+            default:
+              fail('Permintaan tak terduga: ${request.url.path}');
+          }
+        }),
+      );
+
+      final gagal = await api.detail(7, userId: 22);
+      expect(gagal.pinGagal, isTrue);
+      expect(aksesMakanan, 0);
+
+      final pemilik = await api.detail(7, userId: 12);
+      expect(pemilik.pin?.foto, Uri.parse(url));
+      expect(pemilik.pinGagal, isFalse);
+      expect(aksesMakanan, 1);
+
+      pinTersedia = true;
+      final pulih = await api.detail(7, userId: 22);
+      expect(pulih.pin?.foto, Uri.parse(url));
+      expect(pulih.pinGagal, isFalse);
+      expect(aksesMakanan, 1);
+    },
+  );
+
+  testWidgets('papan menampilkan enam kartu per klik', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(480, 1600);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    final api = SharedPostApi(
+      client: MockClient((request) async {
+        if (request.url.path == '/api/locations/pins/') return jsonResponse([]);
+        return jsonResponse({
+          'count': 9,
+          'next': null,
+          'results': [
+            for (var id = 1; id <= 9; id++)
+              penawaran(id, 'Makanan $id', 'Ambil di lobi.'),
+          ],
+        });
+      }),
+    );
+    await tester.pumpWidget(MaterialApp(home: PapanBerbagi(api: api)));
+    await tester.pumpAndSettle();
+    expect(find.byType(PenawaranCard), findsNWidgets(6));
+    await tester.tap(find.text('Lihat lebih banyak penawaran'));
+    await tester.pumpAndSettle();
+    expect(find.byType(PenawaranCard), findsNWidgets(9));
+    expect(find.text('Lihat lebih banyak penawaran'), findsNothing);
+  });
 
   test(
     'lanjutan halaman memakai host API dan menggunakan kembali pin',

@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import '../models/penawaran.dart';
+import '../models/saved_location.dart';
 import 'api_config.dart';
 
 class SharedPostException implements Exception {
@@ -24,12 +25,14 @@ class SharedPostApi {
     Uri? baseUrl,
     Uri Function()? baseUrlProvider,
     this.readToken,
+    this.readDefaultLocation,
     this._client,
   }) : _baseUrlProvider =
            baseUrlProvider ?? (() => baseUrl ?? Uri.parse(ApiConfig.pwsUrl));
 
   final Uri Function() _baseUrlProvider;
   final FutureOr<String?> Function()? readToken;
+  final SavedLocation? Function()? readDefaultLocation;
   final http.Client? _client;
 
   Future<HalamanPenawaran> daftar({
@@ -42,14 +45,17 @@ class SharedPostApi {
     Map<int, PinPenawaran>? pinSebelumnya,
     bool Function()? masihAktif,
   }) async {
-    final pencarian = kataKunci.trim();
+    final pencarian = String.fromCharCodes(kataKunci.trim().runes.take(150));
     final filter = {
-      if (pencarian.isNotEmpty) 'search': pencarian,
+      if (pencarian.isNotEmpty) 'search': _pencarianLiteral(pencarian),
       if (kategori != null) 'category': kategori.kode,
       if (milikSaya) 'mine': '1',
     };
     final pertama = await _halamanDaftar(halaman, filter);
-    final pin = pinSebelumnya ?? await _pinOpsional();
+    final dataPin = pinSebelumnya == null
+        ? await _pinOpsional()
+        : (pin: pinSebelumnya, gagal: false);
+    final pin = dataPin.pin;
     final batasKm = radius.batasKm;
     final urutJarak = urutan == UrutanPenawaran.terdekat;
     final daftar = _lengkapiPenawaran(pertama.item, pin).toList();
@@ -61,6 +67,7 @@ class SharedPostApi {
         jumlah: pertama.jumlah,
         halamanBerikutnya: pertama.berikutnya,
         pin: pin,
+        pinGagal: dataPin.gagal,
       );
     }
 
@@ -96,7 +103,15 @@ class SharedPostApi {
       jumlah: hasil.length,
       halamanBerikutnya: null,
       pin: pin,
+      pinGagal: dataPin.gagal,
     );
+  }
+
+  // DRF memecah spasi dan koma, sedangkan papan Django mencari satu frasa.
+  String _pencarianLiteral(String teks) {
+    if (!RegExp(r'''[\s,'"\\]''').hasMatch(teks)) return teks;
+    final literal = teks.replaceAll(r'\', r'\\').replaceAll('"', r'\"');
+    return '"$literal"';
   }
 
   Future<({List<Object?> item, int jumlah, int? berikutnya})> _halamanDaftar(
@@ -132,9 +147,34 @@ class SharedPostApi {
     }
   }
 
-  Future<Penawaran> detail(int id, {PinPenawaran? pin}) async {
+  Future<Penawaran> detail(int id, {PinPenawaran? pin, int? userId}) async {
     final data = await _request('/api/posts/$id/');
-    return _parsePenawaran(data, pin);
+    final penawaran = _parsePenawaran(data, pin);
+    var pinGagal = false;
+    if (pin == null && penawaran.tersedia) {
+      final dataPin = await _pinOpsional();
+      pin = dataPin.pin[id];
+      pinGagal = dataPin.gagal;
+    }
+    if (data case {'food_item': final int makananId}
+        when pin == null &&
+            userId != null &&
+            penawaran.pemilikId == userId &&
+            makananId > 0) {
+      try {
+        final makanan = await _request('/api/foods/$makananId/');
+        if (makanan is Map<String, dynamic>) {
+          pin = PinPenawaran.fromJson({
+            'category': makanan['category'],
+            'photo_url': makanan['image_url'],
+          });
+          pinGagal = false;
+        }
+      } on SharedPostException {
+        pinGagal = true;
+      }
+    }
+    return _parsePenawaran(data, pin, pinGagal: pinGagal);
   }
 
   Future<KontakDonor> kontakDonor(int pemilikId) async {
@@ -257,29 +297,50 @@ class SharedPostApi {
         : null;
   }
 
-  Penawaran _parsePenawaran(Object? data, PinPenawaran? pin) {
+  Penawaran _parsePenawaran(
+    Object? data,
+    PinPenawaran? pin, {
+    bool pinGagal = false,
+  }) {
     if (data is! Map<String, dynamic>) {
       throw const SharedPostException('Data penawaran tidak bisa dibaca.');
     }
     try {
-      return Penawaran.fromJson(data, pin: pin);
+      return Penawaran.fromJson(data, pin: pin, pinGagal: pinGagal);
     } on FormatException {
       throw const SharedPostException('Data penawaran tidak bisa dibaca.');
     }
   }
 
-  Future<Map<int, PinPenawaran>> _pinOpsional() async {
+  Future<({Map<int, PinPenawaran> pin, bool gagal})> _pinOpsional() async {
     try {
       final data = await _request('/api/locations/pins/');
-      if (data is! List) return const {};
-      return {
-        for (final item in data.whereType<Map<String, dynamic>>())
-          if (item['id'] is int) item['id'] as int: PinPenawaran.fromJson(item),
-      };
+      if (data is! List) return (pin: const <int, PinPenawaran>{}, gagal: true);
+      final asal = readDefaultLocation?.call();
+      return (
+        pin: {
+          for (final item in data.whereType<Map<String, dynamic>>())
+            if (item['id'] is int) item['id'] as int: _parsePin(item, asal),
+        },
+        gagal: false,
+      );
     } on SharedPostException {
-      // Foto, kategori, dan jarak dapat menyusul ketika data pin tersedia.
-      return const {};
+      return (pin: const <int, PinPenawaran>{}, gagal: true);
     }
+  }
+
+  PinPenawaran _parsePin(Map<String, dynamic> data, SavedLocation? asal) {
+    final pin = PinPenawaran.fromJson(data);
+    if (asal == null || pin.jarakKm == null) return pin;
+    final lat = _koordinat(data['latitude'], batas: 90);
+    final lon = _koordinat(data['longitude'], batas: 180);
+    if (lat == null || lon == null) return pin;
+    // API membulatkan jarak ke dua desimal. Website menyaring jarak aslinya.
+    return PinPenawaran(
+      kategori: pin.kategori,
+      foto: pin.foto,
+      jarakKm: distanceKm(asal.latitude, asal.longitude, lat, lon),
+    );
   }
 
   Future<Object?> _request(
