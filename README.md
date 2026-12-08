@@ -203,7 +203,8 @@ https://www.figma.com/design/r3aIEwY6EmWnxDocq8Rrl3/Projek-PBP-B12?node-id=0-1&t
 ## Tautan Deployment PWS & APK
 
 - **Tautan Situs Web (PWS)**: https://justin-evan-titiklapar.pws.cs.ui.ac.id/
-- **Tautan APK**: *Akan ditambahkan setelah Checkpoint 1.*
+- **Tautan APK (GitHub Release)**: https://github.com/Projek-PBP-B-12/ProjekUASPBP/releases/tag/v1.0.0
+- **Tautan APK (Bitrise Public Install Page)**: https://app.bitrise.io/app/439b15b8-7f78-41b5-a89a-28cfd9c1fe3d/installable-artifacts/b87dcef5f17aea69/public-install-page/9cb4cb433e5342d02c5c27f601875f79
 
 ---
 
