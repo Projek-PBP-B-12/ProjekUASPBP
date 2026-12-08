@@ -28,11 +28,13 @@ class SharedPostException implements Exception {
     this.pesan, {
     this.kesalahanKolom = const {},
     this.tidakDitemukan = false,
+    this.gangguanJaringan = false,
   });
 
   final String pesan;
   final Map<String, String> kesalahanKolom;
   final bool tidakDitemukan;
+  final bool gangguanJaringan;
 }
 
 class GeocodingException implements Exception {

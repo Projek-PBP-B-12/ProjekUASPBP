@@ -1519,4 +1519,145 @@ void main() {
       expect(requestPin, 1);
     },
   );
+
+  testWidgets(
+    'papan dan detail memakai cache tersimpan saat jaringan terputus lalu pulih',
+    (tester) async {
+      var offline = false;
+      var tokenAktif = 'token-satu';
+      final tawaran = penawaran(51, 'Roti cache', 'Ambil di lobi utama.');
+      final api = SharedPostApi(
+        readToken: () => tokenAktif,
+        client: MockClient((request) async {
+          if (offline) throw http.ClientException('offline');
+          return switch (request.url.path) {
+            '/api/locations/pins/' => jsonResponse([]),
+            '/api/posts/51/' => jsonResponse(tawaran),
+            '/api/posts/' => jsonResponse({
+              'count': 1,
+              'next': null,
+              'results': [tawaran],
+            }),
+            _ => fail('Permintaan tidak terduga: ${request.url.path}'),
+          };
+        }),
+      );
+
+      await tester.pumpWidget(MaterialApp(home: PapanBerbagi(api: api)));
+      await tester.pumpAndSettle();
+      expect(find.text('Roti cache'), findsOneWidget);
+      expect(find.text('Menampilkan data tersimpan (offline).'), findsNothing);
+
+      // Buka detail sekali agar detail juga tersimpan di cache.
+      await tester.tap(find.text('Lihat Detail'));
+      await tester.pumpAndSettle();
+      expect(find.text('Ambil di lobi utama.'), findsOneWidget);
+      await tester.tap(find.byTooltip('Kembali'));
+      await tester.pumpAndSettle();
+
+      // Simulasikan jaringan putus lalu tarik untuk segarkan.
+      offline = true;
+      await tester.fling(
+        find.byType(ListView).first,
+        const Offset(0, 320),
+        1000,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Roti cache'), findsOneWidget);
+      expect(find.text('Menampilkan data tersimpan (offline).'), findsOneWidget);
+
+      // Detail tetap bisa dibuka dari cache offline.
+      await tester.tap(find.text('Lihat Detail'));
+      await tester.pumpAndSettle();
+      expect(find.text('Ambil di lobi utama.'), findsOneWidget);
+      expect(find.text('Menampilkan data tersimpan (offline).'), findsOneWidget);
+
+      // Pulih saat jaringan kembali online.
+      offline = false;
+      await tester.tap(find.text('Coba lagi'));
+      await tester.pumpAndSettle();
+      expect(find.text('Menampilkan data tersimpan (offline).'), findsNothing);
+
+      // Pergantian sesi token tidak membocorkan cache akun sebelumnya.
+      tokenAktif = 'token-dua';
+      offline = true;
+      await expectLater(api.daftar(), throwsA(isA<SharedPostException>()));
+    },
+  );
+
+  testWidgets(
+    'aksi kartu Papan Berbagi memperbarui secara optimistik dan memulihkan jika gagal',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(600, 950);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+
+      final tungguSelesai = Completer<http.Response>();
+      var percobaan = 0;
+      var aktif = true;
+      Map<String, Object> data(int id) => {
+        ...penawaran(id, id == 61 ? 'Roti optimistik' : 'Sup tetap', 'Lobi.'),
+        'owner': id == 61 ? 12 : 13,
+      };
+      final api = SharedPostApi(
+        client: MockClient((request) async {
+          switch ((request.method, request.url.path)) {
+            case ('GET', '/api/posts/'):
+              final hasil = [if (aktif) data(61), data(62)];
+              return jsonResponse({
+                'count': hasil.length,
+                'next': null,
+                'results': hasil,
+              });
+            case ('GET', '/api/locations/pins/'):
+              return jsonResponse([]);
+            case ('POST', '/api/posts/61/complete/'):
+              if (++percobaan == 1) return tungguSelesai.future;
+              aktif = false;
+              return jsonResponse({...data(61), 'is_active': false});
+            default:
+              fail('Permintaan tidak terduga: ${request.method} ${request.url}');
+          }
+        }),
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(home: PapanBerbagi(api: api, userId: 12)),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Roti optimistik'), findsOneWidget);
+      expect(find.text('Semua Penawaran (2)'), findsOneWidget);
+
+      await tester.tap(find.text('Tandai Diambil'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Tandai'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 220));
+
+      // Kartu langsung hilang sebelum respons server tiba.
+      expect(percobaan, 1);
+      expect(find.text('Roti optimistik'), findsNothing);
+      expect(find.text('Semua Penawaran (1)'), findsOneWidget);
+
+      // Server menolak -> kartu dipulihkan kembali.
+      tungguSelesai.complete(
+        jsonResponse({'detail': 'Gagal menandai penawaran.'}, 409),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Roti optimistik'), findsOneWidget);
+      expect(find.text('Semua Penawaran (2)'), findsOneWidget);
+      expect(find.text('Gagal menandai penawaran.'), findsOneWidget);
+
+      // Percobaan kedua berhasil.
+      await tester.tap(find.text('Tandai Diambil'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Tandai'));
+      await tester.pumpAndSettle();
+      expect(aktif, isFalse);
+      expect(find.text('Roti optimistik'), findsNothing);
+      expect(find.text('Semua Penawaran (1)'), findsOneWidget);
+      expect(find.text('Penawaran ditandai sudah diambil.'), findsOneWidget);
+    },
+  );
 }

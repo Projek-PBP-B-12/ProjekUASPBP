@@ -26,6 +26,30 @@ class SharedPostApi implements SharedPostRepository {
   final FutureOr<String?> Function()? readToken;
   final SavedLocation? Function()? readDefaultLocation;
   final http.Client? _client;
+  final _cacheDaftar = <String, HalamanPenawaran>{};
+  final _cacheDetail = <int, Penawaran>{};
+  String? _tokenCache;
+
+  void _sinkronkanTokenCache(String? token) {
+    if (_tokenCache == token) return;
+    _tokenCache = token;
+    _cacheDaftar.clear();
+    _cacheDetail.clear();
+  }
+
+  void _bersihkanCache() {
+    _cacheDaftar.clear();
+    _cacheDetail.clear();
+  }
+
+  String _kunciDaftar({
+    required String pencarian,
+    required KategoriPenawaran? kategori,
+    required bool milikSaya,
+    required RadiusPenawaran radius,
+    required UrutanPenawaran urutan,
+  }) =>
+      '${pencarian.toLowerCase()}|${kategori?.kode ?? ''}|$milikSaya|${radius.name}|${urutan.name}';
 
   @override
   Future<HalamanPenawaran> daftar({
@@ -38,13 +62,33 @@ class SharedPostApi implements SharedPostRepository {
     Map<int, PinPenawaran>? pinSebelumnya,
     bool Function()? masihAktif,
   }) async {
+    final token = (await readToken?.call())?.trim();
+    _sinkronkanTokenCache(token);
     final pencarian = String.fromCharCodes(kataKunci.trim().runes.take(150));
+    final kunciCache = _kunciDaftar(
+      pencarian: pencarian,
+      kategori: kategori,
+      milikSaya: milikSaya,
+      radius: radius,
+      urutan: urutan,
+    );
     final filter = {
       if (pencarian.isNotEmpty) 'search': _pencarianLiteral(pencarian),
       if (kategori != null) 'category': kategori.kode,
       if (milikSaya) 'mine': '1',
     };
-    final pertama = await _halamanDaftar(halaman, filter);
+    final ({List<Object?> item, int jumlah, int? berikutnya}) pertama;
+    try {
+      pertama = await _halamanDaftar(halaman, filter);
+    } on SharedPostException catch (error) {
+      if (halaman == 1 && error.gangguanJaringan) {
+        final tersimpan = _cacheDaftar[kunciCache];
+        if (tersimpan != null) {
+          return tersimpan.salin(dariCache: true, kosongkanBerikutnya: true);
+        }
+      }
+      rethrow;
+    }
     final dataPin = pinSebelumnya == null
         ? await _pinOpsional()
         : (pin: pinSebelumnya, gagal: false);
@@ -55,13 +99,15 @@ class SharedPostApi implements SharedPostRepository {
 
     if ((batasKm == null && !urutJarak) ||
         !pin.values.any((lokasi) => lokasi.jarakKm != null)) {
-      return HalamanPenawaran(
+      final hasil = HalamanPenawaran(
         penawaran: daftar,
         jumlah: pertama.jumlah,
         halamanBerikutnya: pertama.berikutnya,
         pin: pin,
         pinGagal: dataPin.gagal,
       );
+      if (halaman == 1) _cacheDaftar[kunciCache] = hasil;
+      return hasil;
     }
 
     // Halaman dari Django masih diurutkan berdasarkan tanggal, jadi radius
@@ -91,13 +137,15 @@ class SharedPostApi implements SharedPostRepository {
         return perbandingan == 0 ? a.$1.compareTo(b.$1) : perbandingan;
       });
     }
-    return HalamanPenawaran(
+    final halamanHasil = HalamanPenawaran(
       penawaran: hasil.map((pasangan) => pasangan.$2).toList(),
       jumlah: hasil.length,
       halamanBerikutnya: null,
       pin: pin,
       pinGagal: dataPin.gagal,
     );
+    if (halaman == 1) _cacheDaftar[kunciCache] = halamanHasil;
+    return halamanHasil;
   }
 
   // DRF memecah spasi dan koma, sedangkan papan Django mencari satu frasa.
@@ -154,7 +202,18 @@ class SharedPostApi implements SharedPostRepository {
 
   @override
   Future<Penawaran> detail(int id, {PinPenawaran? pin, int? userId}) async {
-    final data = await _request('/api/posts/$id/');
+    final token = (await readToken?.call())?.trim();
+    _sinkronkanTokenCache(token);
+    final Object? data;
+    try {
+      data = await _request('/api/posts/$id/');
+    } on SharedPostException catch (error) {
+      if (error.gangguanJaringan) {
+        final tersimpan = _cacheDetail[id];
+        if (tersimpan != null) return tersimpan.salin(dariCache: true);
+      }
+      rethrow;
+    }
     final penawaran = _parsePenawaran(data, pin);
     var pinGagal = false;
     if (pin == null && penawaran.tersedia) {
@@ -180,7 +239,9 @@ class SharedPostApi implements SharedPostRepository {
         pinGagal = true;
       }
     }
-    return _parsePenawaran(data, pin, pinGagal: pinGagal);
+    final hasil = _parsePenawaran(data, pin, pinGagal: pinGagal);
+    _cacheDetail[id] = hasil;
+    return hasil;
   }
 
   @override
@@ -228,6 +289,7 @@ class SharedPostApi implements SharedPostRepository {
         'description': petunjuk.trim(),
       },
     );
+    _bersihkanCache();
   }
 
   @override
@@ -241,16 +303,19 @@ class SharedPostApi implements SharedPostRepository {
       metode: 'PATCH',
       data: {'location': lokasiId, 'description': petunjuk.trim()},
     );
+    _bersihkanCache();
   }
 
   @override
   Future<void> hapus(int id) async {
     await _request('/api/posts/$id/', metode: 'DELETE');
+    _bersihkanCache();
   }
 
   @override
   Future<void> selesaikan(int id) async {
     await _request('/api/posts/$id/complete/', metode: 'POST');
+    _bersihkanCache();
   }
 
   int? _halamanBerikutnya(Object? next, int halaman) {
@@ -385,9 +450,15 @@ class SharedPostApi implements SharedPostRepository {
           .then(http.Response.fromStream)
           .timeout(const Duration(seconds: 10));
     } on TimeoutException {
-      throw const SharedPostException('Server terlalu lama merespons.');
+      throw const SharedPostException(
+        'Server terlalu lama merespons.',
+        gangguanJaringan: true,
+      );
     } on http.ClientException {
-      throw const SharedPostException('Tidak bisa terhubung ke server.');
+      throw const SharedPostException(
+        'Tidak bisa terhubung ke server.',
+        gangguanJaringan: true,
+      );
     } finally {
       if (_client == null) client.close();
     }

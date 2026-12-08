@@ -12,6 +12,7 @@ class Penawaran {
     this.lokasiId,
     this.pin,
     this.pinGagal = false,
+    this.dariCache = false,
   });
 
   final int id;
@@ -25,6 +26,23 @@ class Penawaran {
   final int? lokasiId;
   final PinPenawaran? pin;
   final bool pinGagal;
+  final bool dariCache;
+
+  Penawaran salin({PinPenawaran? pin, bool? pinGagal, bool? dariCache}) =>
+      Penawaran(
+        id: id,
+        namaMakanan: namaMakanan,
+        area: area,
+        petunjuk: petunjuk,
+        kedaluwarsa: kedaluwarsa,
+        aktif: aktif,
+        pemilikId: pemilikId,
+        namaPemilik: namaPemilik,
+        lokasiId: lokasiId,
+        pin: pin ?? this.pin,
+        pinGagal: pinGagal ?? this.pinGagal,
+        dariCache: dariCache ?? this.dariCache,
+      );
 
   bool get tersedia => aktif && hariKeBatas(kedaluwarsa) >= 0;
 
@@ -212,6 +230,7 @@ class HalamanPenawaran {
     required this.halamanBerikutnya,
     required this.pin,
     this.pinGagal = false,
+    this.dariCache = false,
   });
 
   final List<Penawaran> penawaran;
@@ -219,6 +238,26 @@ class HalamanPenawaran {
   final int? halamanBerikutnya;
   final Map<int, PinPenawaran> pin;
   final bool pinGagal;
+  final bool dariCache;
 
   bool get jarakTersedia => pin.values.any((lokasi) => lokasi.jarakKm != null);
+
+  HalamanPenawaran salin({
+    List<Penawaran>? penawaran,
+    int? jumlah,
+    int? halamanBerikutnya,
+    bool kosongkanBerikutnya = false,
+    Map<int, PinPenawaran>? pin,
+    bool? pinGagal,
+    bool? dariCache,
+  }) => HalamanPenawaran(
+    penawaran: penawaran ?? this.penawaran,
+    jumlah: jumlah ?? this.jumlah,
+    halamanBerikutnya: kosongkanBerikutnya
+        ? null
+        : (halamanBerikutnya ?? this.halamanBerikutnya),
+    pin: pin ?? this.pin,
+    pinGagal: pinGagal ?? this.pinGagal,
+    dariCache: dariCache ?? this.dariCache,
+  );
 }

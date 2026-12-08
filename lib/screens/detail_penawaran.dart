@@ -54,6 +54,13 @@ class _DetailPenawaranState extends State<DetailPenawaran> {
     }
   }
 
+  void _muatUlang() {
+    final detail = _muat();
+    setState(() {
+      _detail = detail;
+    });
+  }
+
   void _hubungiDonor(int pemilikId, String namaMakanan) {
     showModalBottomSheet<void>(
       context: context,
@@ -197,6 +204,13 @@ class _DetailPenawaranState extends State<DetailPenawaran> {
     final status = tersedia ? 'Aktif' : 'Penawaran ditutup';
 
     return _layoutDetail(penawaran, [
+      if (penawaran.dariCache) ...[
+        PesanBerbagi(
+          pesan: 'Menampilkan data tersimpan (offline).',
+          onRetry: _muatUlang,
+        ),
+        const SizedBox(height: 12),
+      ],
       Text(penawaran.namaMakanan, style: GayaBerbagi.judul(22)),
       const SizedBox(height: 12),
       AnimatedSwitcher(
@@ -316,7 +330,7 @@ class _DetailPenawaranState extends State<DetailPenawaran> {
                 const SizedBox(height: 8),
                 PesanBerbagi(
                   pesan: 'Foto penawaran gagal dimuat.',
-                  onRetry: () => setState(() => _detail = _muat()),
+                  onRetry: _muatUlang,
                 ),
               ],
             ],

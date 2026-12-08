@@ -51,6 +51,7 @@ class _PapanBerbagiState extends State<PapanBerbagi> {
   UrutanPenawaran _urutan = UrutanPenawaran.terdekat;
   bool _jarakTersedia = false;
   bool _pinGagal = false;
+  bool _dariCache = false;
   int _batasTampil = _ukuranHalaman;
   HalamanPenawaran? _halaman;
   bool _memuat = false;
@@ -85,6 +86,7 @@ class _PapanBerbagiState extends State<PapanBerbagi> {
         _penawaran.clear();
         _batasTampil = _ukuranHalaman;
         _pinGagal = false;
+        _dariCache = false;
       }
     });
 
@@ -107,7 +109,10 @@ class _PapanBerbagiState extends State<PapanBerbagi> {
         }
         _halaman = hasil;
         _jarakTersedia = hasil.jarakTersedia;
-        if (!lanjutan) _pinGagal = hasil.pinGagal;
+        if (!lanjutan) {
+          _pinGagal = hasil.pinGagal;
+          _dariCache = hasil.dariCache;
+        }
       });
     } on SharedPostException catch (error) {
       if (!mounted || permintaan != _nomorMuat) return;
@@ -230,7 +235,18 @@ class _PapanBerbagiState extends State<PapanBerbagi> {
     );
     if (!mounted || setuju != true || _diproses.contains(penawaran.id)) return;
 
-    setState(() => _diproses.add(penawaran.id));
+    final sebelum = _penawaran.entries.toList(growable: false);
+    final halamanSebelum = _halaman;
+    final permintaanSaatAksi = _nomorMuat;
+    setState(() {
+      _diproses.add(penawaran.id);
+      _penawaran.remove(penawaran.id);
+      if (_halaman case final halaman?) {
+        _halaman = halaman.salin(
+          jumlah: halaman.jumlah > 0 ? halaman.jumlah - 1 : 0,
+        );
+      }
+    });
     try {
       if (hapus) {
         await _api.hapus(penawaran.id);
@@ -243,6 +259,14 @@ class _PapanBerbagiState extends State<PapanBerbagi> {
       );
     } on SharedPostException catch (error) {
       if (mounted) {
+        setState(() {
+          if (permintaanSaatAksi == _nomorMuat) {
+            _penawaran
+              ..clear()
+              ..addEntries(sebelum);
+            _halaman = halamanSebelum;
+          }
+        });
         ScaffoldMessenger.of(context)
           ..hideCurrentSnackBar()
           ..showSnackBar(SnackBar(content: Text(error.pesan)));
@@ -390,7 +414,15 @@ class _PapanBerbagiState extends State<PapanBerbagi> {
         duration: GayaBerbagi.durasiAnimasi(context),
         curve: Curves.easeOutCubic,
         alignment: Alignment.topCenter,
-        child: _pinGagal && _penawaran.isNotEmpty
+        child: _dariCache && _penawaran.isNotEmpty
+            ? Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: PesanBerbagi(
+                  pesan: 'Menampilkan data tersimpan (offline).',
+                  onRetry: () => _muat(mulaiUlang: true),
+                ),
+              )
+            : _pinGagal && _penawaran.isNotEmpty
             ? Padding(
                 padding: const EdgeInsets.only(bottom: 12),
                 child: PesanBerbagi(
