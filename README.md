@@ -196,7 +196,10 @@ Berikut alur pengintegrasian data antara aplikasi mobile dan backend web PWS:
 
 ## Tautan Desain Figma
 
-https://www.figma.com/design/r3aIEwY6EmWnxDocq8Rrl3/Projek-PBP-B12?node-id=0-1&t=RJOL7DroOzRv7Kqf-1
+- **Mobile App • TitikLapar (Flutter)**: https://www.figma.com/design/r3aIEwY6EmWnxDocq8Rrl3/Projek-PBP-B12?node-id=527-1384&t=aQLZfGlPqSi0R2KZ-1
+  - **Design Foundations (Palette, Typography, Spacing & Elevation)**: https://www.figma.com/design/r3aIEwY6EmWnxDocq8Rrl3/Projek-PBP-B12?node-id=766-1480
+  - **Atomic & Molecular Component Library**: https://www.figma.com/design/r3aIEwY6EmWnxDocq8Rrl3/Projek-PBP-B12?node-id=767-1480
+  - **Organism Components & Tablet Responsive Spec**: https://www.figma.com/design/r3aIEwY6EmWnxDocq8Rrl3/Projek-PBP-B12?node-id=769-1480
 
 ---
 
