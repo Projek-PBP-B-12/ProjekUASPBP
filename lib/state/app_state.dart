@@ -1,14 +1,20 @@
 import 'package:flutter/widgets.dart';
 import 'package:http/http.dart' as http;
 
+import '../application/load_sharing_map.dart';
+import '../domain/repositories.dart';
 import '../models/donor_contact.dart';
 import '../models/penawaran.dart';
 import '../models/saved_location.dart';
 import '../models/user_profile.dart';
 import '../services/api_client.dart';
 import '../services/api_config.dart';
+import '../services/food_api.dart';
+import '../services/location_api.dart';
 import '../services/nominatim_service.dart';
+import '../services/notification_api.dart';
 import '../services/session_storage.dart';
+import '../services/shared_post_api.dart';
 import '../services/user_profile_api.dart';
 import '../services/user_profile_demo.dart';
 
@@ -46,24 +52,52 @@ class AppState extends ChangeNotifier {
     http.Client? httpClient,
     UserProfileGateway? liveApi,
     UserProfileGateway? demoApi,
-    NominatimService? nominatimService,
+    GeocodingRepository? nominatimService,
+    FoodRepository? foodRepository,
+    LocationRepository? locationRepository,
+    LocationRepository? demoLocationRepository,
+    NotificationRepository? notificationRepository,
+    SharedPostRepository? sharedPostRepository,
   }) : _storage = storage ?? MemorySessionStorage(),
        _apiConfig = initialConfig.copyWith(
          baseUrl: initialConfig.normalizedBaseUrl,
        ),
        _nominatim = nominatimService ?? NominatimService(client: httpClient) {
-    _apiClient = TitikApiClient(
+    final apiClient = TitikApiClient(
       client: httpClient,
       baseUrlProvider: () => _apiConfig.normalizedBaseUrl,
       tokenProvider: () => _token,
     );
-    _liveApi = liveApi ?? UserProfileApi(_apiClient);
+    _liveApi = liveApi ?? UserProfileApi(apiClient);
     _demoApi = demoApi ?? UserProfileDemoService();
+    _demoLocations =
+        demoLocationRepository ??
+        switch (_demoApi) {
+          final LocationRepository repository => repository,
+          _ => null,
+        };
+    foods = foodRepository ?? FoodApi(apiClient);
+    notifications = notificationRepository ?? NotificationApi(apiClient);
+    _locationRepository = locationRepository ?? LocationApi(apiClient);
+    sharedPosts =
+        sharedPostRepository ??
+        SharedPostApi(
+          baseUrlProvider: () => Uri.parse(_apiConfig.normalizedBaseUrl),
+          readToken: () => _token,
+          readDefaultLocation: () => defaultLocation,
+          client: httpClient,
+        );
+    _loadSharingMap = LoadSharingMap(_locationRepository, sharedPosts);
   }
 
   final SessionStorage _storage;
-  final NominatimService _nominatim;
-  late final TitikApiClient _apiClient;
+  final GeocodingRepository _nominatim;
+  late final FoodRepository foods;
+  late final NotificationRepository notifications;
+  late final SharedPostRepository sharedPosts;
+  late final LocationRepository _locationRepository;
+  late final LocationRepository? _demoLocations;
+  late final LoadSharingMap _loadSharingMap;
   late final UserProfileGateway _liveApi;
   late final UserProfileGateway _demoApi;
 
@@ -79,7 +113,6 @@ class AppState extends ChangeNotifier {
   List<MapPin> _mapPins = const <MapPin>[];
   String? _focusedOfferIdForMap;
 
-  TitikApiClient get apiClient => _apiClient;
   ApiConfig get apiConfig => _apiConfig;
   String? get token => _token;
   int? get userId => _userId;
@@ -121,6 +154,9 @@ class AppState extends ChangeNotifier {
 
   UserProfileGateway get _gateway =>
       _apiConfig.isLocalDemo ? _demoApi : _liveApi;
+
+  LocationRepository get _activeLocations =>
+      (_apiConfig.isLocalDemo ? _demoLocations : null) ?? _locationRepository;
 
   Future<void> _saveSession() {
     return _storage.save(
@@ -325,29 +361,19 @@ class AppState extends ChangeNotifier {
   /// Fetches public offer pins for Peta Berbagi (`GET /api/locations/pins/`).
   Future<void> refreshMapPins() async {
     if (!isAuthenticated || _apiConfig.isLocalDemo) return;
-    final decoded = await _apiClient.getJson(
-      '/api/locations/pins/',
-      includeAuth: true,
-    );
-    if (decoded is List) {
-      _mapPins = decoded
-          .whereType<Map>()
-          .map((row) => MapPin.fromJson(Map<String, dynamic>.from(row)))
-          .toList(growable: false);
-      notifyListeners();
-    }
+    final sessionToken = _token;
+    final map = await _loadSharingMap();
+    if (_token != sessionToken) return;
+    _mapPins = map.pins;
+    _offers = map.ownOffers;
+    notifyListeners();
   }
 
   /// Sets a saved location as default (`POST /api/locations/<id>/set_default/`).
   Future<void> setDefaultLocation(String locationId) async {
-    if (_apiConfig.isLocalDemo && _demoApi is UserProfileDemoService) {
-      await _demoApi.setDefaultLocation(locationId);
-    } else {
-      await _apiClient.postJson(
-        '/api/locations/$locationId/set_default/',
-        includeAuth: true,
-      );
-    }
+    final sessionToken = _token;
+    await _activeLocations.setDefault(locationId);
+    if (_token != sessionToken) return;
     if (_profile != null) {
       _profile = _profile!.copyWith(defaultLocationId: locationId);
     }
@@ -361,33 +387,13 @@ class AppState extends ChangeNotifier {
     required double longitude,
     bool makeDefault = false,
   }) async {
-    if (_apiConfig.isLocalDemo && _demoApi is UserProfileDemoService) {
-      final created = await _demoApi.createLocation(
-        areaName: areaName,
-        latitude: latitude,
-        longitude: longitude,
-        makeDefault: makeDefault,
-      );
-      _locations = await _demoApi.getOwnLocations();
-      if (makeDefault && _profile != null) {
-        _profile = _profile!.copyWith(defaultLocationId: created.id);
-      }
-      notifyListeners();
-      return created;
-    }
-
-    final decoded = await _apiClient.postJson(
-      '/api/locations/',
-      body: <String, dynamic>{
-        'area_name': areaName.trim(),
-        'latitude': latitude.toStringAsFixed(6),
-        'longitude': longitude.toStringAsFixed(6),
-      },
-      includeAuth: true,
+    final sessionToken = _token;
+    final created = await _activeLocations.create(
+      areaName: areaName,
+      latitude: latitude,
+      longitude: longitude,
     );
-    final created = SavedLocation.fromJson(
-      Map<String, dynamic>.from(decoded as Map),
-    );
+    if (_token != sessionToken) return created;
     _locations = <SavedLocation>[..._locations, created];
     if (makeDefault && created.id.isNotEmpty) {
       await setDefaultLocation(created.id);
@@ -405,34 +411,14 @@ class AppState extends ChangeNotifier {
     required double longitude,
     bool makeDefault = false,
   }) async {
-    if (_apiConfig.isLocalDemo && _demoApi is UserProfileDemoService) {
-      final updated = await _demoApi.updateLocation(
-        id,
-        areaName: areaName,
-        latitude: latitude,
-        longitude: longitude,
-        makeDefault: makeDefault,
-      );
-      _locations = await _demoApi.getOwnLocations();
-      if (makeDefault && _profile != null) {
-        _profile = _profile!.copyWith(defaultLocationId: updated.id);
-      }
-      notifyListeners();
-      return updated;
-    }
-
-    final decoded = await _apiClient.patchJson(
-      '/api/locations/$id/',
-      body: <String, dynamic>{
-        'area_name': areaName.trim(),
-        'latitude': latitude.toStringAsFixed(6),
-        'longitude': longitude.toStringAsFixed(6),
-      },
-      includeAuth: true,
+    final sessionToken = _token;
+    final updated = await _activeLocations.update(
+      id,
+      areaName: areaName,
+      latitude: latitude,
+      longitude: longitude,
     );
-    final updated = SavedLocation.fromJson(
-      Map<String, dynamic>.from(decoded as Map),
-    );
+    if (_token != sessionToken) return updated;
     _locations = _locations
         .map((loc) => loc.id == id ? updated : loc)
         .toList(growable: false);
@@ -446,17 +432,9 @@ class AppState extends ChangeNotifier {
 
   /// Deletes a saved location (`DELETE /api/locations/<id>/`).
   Future<void> deleteLocation(String id) async {
-    if (_apiConfig.isLocalDemo && _demoApi is UserProfileDemoService) {
-      await _demoApi.deleteLocation(id);
-      _locations = await _demoApi.getOwnLocations();
-      if (_profile?.defaultLocationId == id) {
-        _profile = _profile!.copyWith(clearDefaultLocation: true);
-      }
-      notifyListeners();
-      return;
-    }
-
-    await _apiClient.deleteJson('/api/locations/$id/', includeAuth: true);
+    final sessionToken = _token;
+    await _activeLocations.delete(id);
+    if (_token != sessionToken) return;
     _locations = _locations
         .where((loc) => loc.id != id)
         .toList(growable: false);

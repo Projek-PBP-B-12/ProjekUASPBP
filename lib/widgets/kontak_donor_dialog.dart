@@ -3,7 +3,8 @@ import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../models/penawaran.dart';
-import '../services/shared_post_api.dart';
+import '../domain/repositories.dart';
+import '../domain/repository_failure.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import 'editorial_card.dart';
@@ -17,7 +18,7 @@ class KontakDonorDialog extends StatefulWidget {
     required this.namaMakanan,
   });
 
-  final SharedPostApi api;
+  final SharedPostRepository api;
   final int pemilikId;
   final String namaMakanan;
 

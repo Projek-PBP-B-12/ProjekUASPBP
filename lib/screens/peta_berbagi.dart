@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import '../app_routes.dart';
 import '../models/penawaran.dart';
 import '../models/saved_location.dart';
-import '../services/shared_post_api.dart';
+import '../domain/repositories.dart';
 import '../state/app_state.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
@@ -20,10 +20,11 @@ import 'lokasi_tersimpan.dart';
 
 /// Halaman Peta Berbagi interaktif yang menampilkan pin penawaran dalam klaster 3 desimal.
 class PetaBerbagi extends StatefulWidget {
-  const PetaBerbagi({super.key, this.callbacks, this.api});
+  const PetaBerbagi({super.key, this.callbacks, this.api, this.focusOfferId});
 
   final TitikRouteCallbacks? callbacks;
-  final SharedPostApi? api;
+  final SharedPostRepository? api;
+  final String? focusOfferId;
 
   @override
   State<PetaBerbagi> createState() => _PetaBerbagiState();
@@ -45,6 +46,14 @@ class _PetaBerbagiState extends State<PetaBerbagi> {
   bool _sedangMuatUlang = false;
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _muatUlangPin(AppStateScope.read(context));
+    });
+  }
+
+  @override
   void dispose() {
     _controllerPeta.dispose();
     super.dispose();
@@ -57,7 +66,8 @@ class _PetaBerbagiState extends State<PetaBerbagi> {
         : const Size(390, 760);
 
     const skala = 1.05;
-    final tx = (ukuranLayar.width / 2) - (normalisasi.dx * _lebarKanvas * skala);
+    final tx =
+        (ukuranLayar.width / 2) - (normalisasi.dx * _lebarKanvas * skala);
     final ty =
         (ukuranLayar.height * 0.42) - (normalisasi.dy * _tinggiKanvas * skala);
     final minTx = ukuranLayar.width - (_lebarKanvas * skala);
@@ -73,41 +83,56 @@ class _PetaBerbagiState extends State<PetaBerbagi> {
       ..scaleByDouble(skala, skala, 1, 1);
   }
 
-  void _bukaLokasiTersimpan() {
+  Future<void> _bukaLokasiTersimpan() async {
     if (widget.callbacks?.onOpenLocations != null) {
       widget.callbacks!.onOpenLocations!();
       return;
     }
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(builder: (_) => const LokasiTersimpan()),
+    final state = AppStateScope.read(context);
+    await openAppPage<void>(
+      context,
+      '${AppRoutes.locations}?manage=1',
+      fallback: (_) => const LokasiTersimpan(tampilkanDrawer: false),
     );
+    if (mounted) await _muatUlangPin(state);
   }
 
   Future<void> _bukaDetailPin(AppState appState, MapPin pin) async {
-    final penawaran = appState.getOfferById(pin.id) ??
-        Penawaran(
-          id: int.tryParse(pin.id) ?? 0,
-          namaMakanan: pin.title,
-          area: pin.areaName,
-          petunjuk: pin.description,
-          kedaluwarsa: DateTime.now().add(const Duration(days: 1)),
-          aktif: true,
-          pin: PinPenawaran(
-            kategori: pin.foodCategory.label,
-            foto: pin.normalizedPhotoUrl != null
-                ? Uri.tryParse(pin.normalizedPhotoUrl!)
-                : null,
-            jarakKm: pin.distanceKm,
-          ),
-        );
+    final ownOffer = appState.getOfferById(pin.id);
+    final penawaran = Penawaran(
+      id: int.tryParse(pin.id) ?? 0,
+      namaMakanan: pin.title,
+      area: pin.areaName,
+      petunjuk: pin.description,
+      kedaluwarsa:
+          ownOffer?.kedaluwarsa ?? DateTime.now().add(const Duration(days: 1)),
+      aktif: true,
+      pemilikId: ownOffer?.pemilikId,
+      namaPemilik: ownOffer?.namaPemilik,
+      lokasiId: ownOffer?.lokasiId,
+      pin: PinPenawaran(
+        kategori: pin.foodCategory.label,
+        foto: pin.normalizedPhotoUrl != null
+            ? Uri.tryParse(pin.normalizedPhotoUrl!)
+            : null,
+        jarakKm: pin.distanceKm,
+      ),
+    );
 
-    final hasil = await Navigator.of(context).push<HasilPenawaran>(
-      MaterialPageRoute(
-        builder: (_) => DetailPenawaran(
-          api: widget.api ?? SharedPostApi(),
-          ringkasan: penawaran,
-          userId: appState.profile.userId,
-        ),
+    if (penawaran.id <= 0) return;
+    void refreshIfOpen() {
+      if (mounted) _muatUlangPin(appState);
+    }
+
+    final hasil = await openAppPage<HasilPenawaran>(
+      context,
+      AppRoutes.offerDetail(penawaran.id),
+      extra: OfferRoutePreview(penawaran, onUnavailable: refreshIfOpen),
+      fallback: (_) => DetailPenawaran(
+        api: widget.api ?? appState.sharedPosts,
+        ringkasan: penawaran,
+        userId: appState.userId,
+        onTidakTersedia: refreshIfOpen,
       ),
     );
 
@@ -115,6 +140,7 @@ class _PetaBerbagiState extends State<PetaBerbagi> {
   }
 
   Future<void> _muatUlangPin(AppState appState) async {
+    if (_sedangMuatUlang) return;
     setState(() => _sedangMuatUlang = true);
     try {
       await appState.refreshMapPins();
@@ -164,7 +190,7 @@ class _PetaBerbagiState extends State<PetaBerbagi> {
     final latPusat = lokasiBawaan?.latitude ?? _latBawaan;
     final lonPusat = lokasiBawaan?.longitude ?? _lonBawaan;
     final labelPusat = lokasiBawaan?.areaName ?? 'Area Depok';
-    final idPengguna = appState.profile.userId;
+    final idPengguna = appState.userId;
 
     final proyeksi = _ProyeksiPeta.dariKlaster(
       daftarKlaster: daftarKlaster,
@@ -173,15 +199,17 @@ class _PetaBerbagiState extends State<PetaBerbagi> {
     );
     final pusatNormalisasi = proyeksi.proyeksikan(latPusat, lonPusat);
 
-    final idFokus = appState.focusedOfferIdForMap;
+    final idFokus = widget.focusOfferId ?? appState.focusedOfferIdForMap;
     var tampilkanBannerTidakTersedia = false;
 
     if (idFokus == null) {
       _idFokusTerakhir = null;
       _bannerTutup = false;
     } else {
-      final (klasterCocok, indeksCocok) =
-          _cariPinDiKlaster(daftarKlaster, idFokus);
+      final (klasterCocok, indeksCocok) = _cariPinDiKlaster(
+        daftarKlaster,
+        idFokus,
+      );
       if (klasterCocok != null) {
         if (idFokus != _idFokusTerakhir) {
           _idFokusTerakhir = idFokus;
@@ -223,10 +251,13 @@ class _PetaBerbagiState extends State<PetaBerbagi> {
       });
     }
 
+    final tampilkanDrawer =
+        widget.focusOfferId == null || !Navigator.of(context).canPop();
+
     return Scaffold(
       backgroundColor: AppColors.canvas,
       appBar: const MainAppBar(title: 'Peta Berbagi'),
-      drawer: LeftDrawer(),
+      drawer: tampilkanDrawer ? LeftDrawer() : null,
       body: Stack(
         children: [
           Positioned.fill(
@@ -279,7 +310,8 @@ class _PetaBerbagiState extends State<PetaBerbagi> {
                             klaster.latitude,
                             klaster.longitude,
                           );
-                          final adaMilikSaya = idPengguna != null &&
+                          final adaMilikSaya =
+                              idPengguna != null &&
                               klaster.pins.any(
                                 (p) =>
                                     appState.getOfferById(p.id)?.pemilikId ==
@@ -287,8 +319,11 @@ class _PetaBerbagiState extends State<PetaBerbagi> {
                               );
 
                           return Positioned(
-                            left: posisi.dx * _lebarKanvas - (terpilih ? 28 : 22),
-                            top: posisi.dy * _tinggiKanvas - (terpilih ? 28 : 22),
+                            left:
+                                posisi.dx * _lebarKanvas - (terpilih ? 28 : 22),
+                            top:
+                                posisi.dy * _tinggiKanvas -
+                                (terpilih ? 28 : 22),
                             child: PinKlasterPeta(
                               nomorPin: i + 1,
                               jumlahKlaster: klaster.count,
@@ -336,8 +371,9 @@ class _PetaBerbagiState extends State<PetaBerbagi> {
                             ),
                             decoration: BoxDecoration(
                               color: AppColors.surface,
-                              borderRadius:
-                                  BorderRadius.circular(AppSpacing.radiusPill),
+                              borderRadius: BorderRadius.circular(
+                                AppSpacing.radiusPill,
+                              ),
                               border: Border.all(color: AppColors.border),
                               boxShadow: AppColors.cardShadow,
                             ),
@@ -435,8 +471,9 @@ class _PetaBerbagiState extends State<PetaBerbagi> {
                         ),
                         decoration: BoxDecoration(
                           color: AppColors.warningBg,
-                          borderRadius:
-                              BorderRadius.circular(AppSpacing.radiusMd),
+                          borderRadius: BorderRadius.circular(
+                            AppSpacing.radiusMd,
+                          ),
                           border: Border.all(
                             color: AppColors.warningFg.withValues(alpha: 0.35),
                           ),
@@ -538,18 +575,13 @@ class _PetaBerbagiState extends State<PetaBerbagi> {
     required String tooltip,
     required VoidCallback? onPressed,
     required Widget ikon,
-  }) =>
-      Material(
-        color: AppColors.surface,
-        shape: const CircleBorder(),
-        elevation: 1,
-        shadowColor: AppColors.shadow,
-        child: IconButton(
-          tooltip: tooltip,
-          onPressed: onPressed,
-          icon: ikon,
-        ),
-      );
+  }) => Material(
+    color: AppColors.surface,
+    shape: const CircleBorder(),
+    elevation: 1,
+    shadowColor: AppColors.shadow,
+    child: IconButton(tooltip: tooltip, onPressed: onPressed, icon: ikon),
+  );
 }
 
 class _ProyeksiPeta {
@@ -567,7 +599,10 @@ class _ProyeksiPeta {
     required double latPusat,
     required double lonPusat,
   }) {
-    var minLat = -6.3820, maxLat = -6.3540, minLon = 106.8050, maxLon = 106.8400;
+    var minLat = -6.3820,
+        maxLat = -6.3540,
+        minLon = 106.8050,
+        maxLon = 106.8400;
     void sertakan(double lat, double lon) {
       if (lat < minLat) minLat = lat - 0.004;
       if (lat > maxLat) maxLat = lat + 0.004;
@@ -588,7 +623,7 @@ class _ProyeksiPeta {
   }
 
   Offset proyeksikan(double lat, double lon) => Offset(
-        ((lon - minLon) / math.max(maxLon - minLon, 0.001)).clamp(0.08, 0.92),
-        ((maxLat - lat) / math.max(maxLat - minLat, 0.001)).clamp(0.08, 0.92),
-      );
+    ((lon - minLon) / math.max(maxLon - minLon, 0.001)).clamp(0.08, 0.92),
+    ((maxLat - lat) / math.max(maxLat - minLat, 0.001)).clamp(0.08, 0.92),
+  );
 }

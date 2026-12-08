@@ -2,26 +2,30 @@ import 'package:flutter/material.dart';
 
 import '../app_routes.dart';
 import '../models/penawaran.dart';
-import '../services/shared_post_api.dart';
+import '../domain/repositories.dart';
+import '../domain/repository_failure.dart';
 import '../theme/app_colors.dart';
 import '../widgets/editorial_card.dart';
 import '../widgets/info_callout.dart';
 import '../widgets/kontak_donor_dialog.dart';
 import '../widgets/penawaran_card.dart';
+import '../widgets/status_badge.dart';
 import 'form_penawaran.dart';
 
 class DetailPenawaran extends StatefulWidget {
   const DetailPenawaran({
     super.key,
     required this.api,
-    required this.ringkasan,
+    this.id,
+    this.ringkasan,
     this.userId,
     this.onTidakTersedia,
     this.onOpenMapForOffer,
-  });
+  }) : assert(id != null || ringkasan != null);
 
-  final SharedPostApi api;
-  final Penawaran ringkasan;
+  final SharedPostRepository api;
+  final int? id;
+  final Penawaran? ringkasan;
   final int? userId;
   final VoidCallback? onTidakTersedia;
   final OfferIdCallback? onOpenMapForOffer;
@@ -38,8 +42,9 @@ class _DetailPenawaranState extends State<DetailPenawaran> {
   Future<Penawaran> _muat() async {
     try {
       final penawaran = await widget.api.detail(
-        widget.ringkasan.id,
-        pin: widget.ringkasan.pin,
+        widget.id ?? widget.ringkasan!.id,
+        pin: widget.ringkasan?.pin,
+        userId: widget.userId,
       );
       if (mounted && !penawaran.tersedia) widget.onTidakTersedia?.call();
       return penawaran;
@@ -47,6 +52,13 @@ class _DetailPenawaranState extends State<DetailPenawaran> {
       if (mounted && error.tidakDitemukan) widget.onTidakTersedia?.call();
       rethrow;
     }
+  }
+
+  void _muatUlang() {
+    final detail = _muat();
+    setState(() {
+      _detail = detail;
+    });
   }
 
   void _hubungiDonor(int pemilikId, String namaMakanan) {
@@ -69,11 +81,11 @@ class _DetailPenawaranState extends State<DetailPenawaran> {
   }
 
   Future<void> _edit(Penawaran penawaran) async {
-    final hasil = await Navigator.of(context).push<HasilPenawaran>(
-      MaterialPageRoute(
-        builder: (context) =>
-            FormPenawaran(api: widget.api, penawaran: penawaran),
-      ),
+    final hasil = await openAppPage<HasilPenawaran>(
+      context,
+      AppRoutes.offerEdit(penawaran.id),
+      extra: penawaran,
+      fallback: (_) => FormPenawaran(api: widget.api, penawaran: penawaran),
     );
     if (mounted && hasil != null) Navigator.of(context).pop(hasil);
   }
@@ -125,22 +137,29 @@ class _DetailPenawaranState extends State<DetailPenawaran> {
         context,
         'Detail Penawaran',
         bisaKembali: !_menyimpan,
+        adaptif: true,
       ),
       backgroundColor: AppColors.canvas,
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 560),
+            constraints: const BoxConstraints(maxWidth: 1080),
             child: FutureBuilder<Penawaran>(
               future: _detail,
               builder: (context, snapshot) {
                 if (snapshot.connectionState != ConnectionState.done) {
-                  return const Center(
+                  const loading = Center(
                     child: CircularProgressIndicator(
                       color: AppColors.teal,
                       semanticsLabel: 'Memuat detail penawaran',
                     ),
                   );
+                  final summary = widget.ringkasan;
+                  return summary == null
+                      ? loading
+                      : _layoutDetail(summary, const [
+                          SizedBox(height: 88, child: loading),
+                        ]);
                 }
                 final error = snapshot.error;
                 if (error != null) {
@@ -184,98 +203,169 @@ class _DetailPenawaranState extends State<DetailPenawaran> {
     final pemilik = penawaran.namaPemilik;
     final status = tersedia ? 'Aktif' : 'Penawaran ditutup';
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-      children: [
-        FotoPenawaran(penawaran: penawaran),
-        const SizedBox(height: 14),
-        Text(penawaran.namaMakanan, style: GayaBerbagi.judul(22)),
+    return _layoutDetail(penawaran, [
+      if (penawaran.dariCache) ...[
+        PesanBerbagi(
+          pesan: 'Menampilkan data tersimpan (offline).',
+          onRetry: _muatUlang,
+        ),
         const SizedBox(height: 12),
-        Text(
+      ],
+      Text(penawaran.namaMakanan, style: GayaBerbagi.judul(22)),
+      const SizedBox(height: 12),
+      AnimatedSwitcher(
+        duration: GayaBerbagi.durasiAnimasi(context),
+        switchInCurve: Curves.easeOut,
+        switchOutCurve: Curves.easeIn,
+        layoutBuilder: (currentChild, previousChildren) => Stack(
+          alignment: AlignmentDirectional.centerStart,
+          children: [...previousChildren, ?currentChild],
+        ),
+        child: Text(
           pemilik == null
               ? (tersedia ? 'Masih tersedia' : status)
               : 'Diposting oleh ${pemilik.startsWith('@') ? pemilik : '@$pemilik'} • $status',
-          style: GayaBerbagi.isi(warna: AppColors.teal, bobot: FontWeight.w600),
-        ),
-        const SizedBox(height: 12),
-        EditorialCard(
-          padding: const EdgeInsets.all(14),
-          radius: 18,
-          showShadow: false,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _BarisDetail('Area', penawaran.area),
-              const SizedBox(height: 10),
-              _BarisDetail(
-                'Perkiraan batas',
-                GayaBerbagi.batas(penawaran.kedaluwarsa),
-              ),
-              const SizedBox(height: 10),
-              _BarisDetail('Petunjuk', penawaran.petunjuk),
-            ],
+          key: ValueKey((pemilik, tersedia)),
+          style: GayaBerbagi.isi(
+            warna: tersedia ? AppColors.teal : AppColors.textSecondary,
+            bobot: FontWeight.w600,
           ),
         ),
-        const SizedBox(height: 14),
-        InfoCallout(
-          title: 'Lokasi umum',
-          body: 'Titik di peta menunjukkan area umum, bukan alamat persis.',
-          tone: InfoCalloutTone.tealTint,
-          compact: true,
-          ctaLabel: punyaLokasi ? 'Lihat lokasi di Peta' : null,
-          onCtaPressed: punyaLokasi && bukaPeta != null && !_menyimpan
-              ? () => bukaPeta(penawaran.id.toString())
-              : null,
-        ),
-        if (penawaran.pemilikId case final pemilikId?
-            when tersedia && pemilikId > 0 && !milikSendiri) ...[
-          const SizedBox(height: 14),
-          FilledButton(
-            onPressed: () => _hubungiDonor(pemilikId, penawaran.namaMakanan),
-            style: GayaBerbagi.tombol,
-            child: const Text('Hubungi donor'),
-          ),
-        ],
-        if (milikSendiri) ...[
-          const SizedBox(height: 14),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              if (penawaran.aktif) ...[
-                FilledButton(
-                  onPressed: _menyimpan
-                      ? null
-                      : () => _konfirmasi(penawaran, hapus: false),
-                  style: GayaBerbagi.tombol,
-                  child: const Text('Tandai sudah diambil'),
-                ),
-                OutlinedButton(
-                  onPressed: _menyimpan ? null : () => _edit(penawaran),
-                  style: GayaBerbagi.tombolGaris(),
-                  child: const Text('Edit'),
-                ),
-              ],
-              OutlinedButton(
-                onPressed: _menyimpan
-                    ? null
-                    : () => _konfirmasi(penawaran, hapus: true),
-                style: GayaBerbagi.tombolGaris(warna: AppColors.dangerFg),
-                child: const Text('Hapus penawaran'),
-              ),
-            ],
-          ),
-          if (_menyimpan)
-            const Padding(
-              padding: EdgeInsets.only(top: 12),
-              child: LinearProgressIndicator(
-                semanticsLabel: 'Menyimpan perubahan',
+      ),
+      const SizedBox(height: 12),
+      EditorialCard(
+        padding: const EdgeInsets.all(14),
+        radius: 18,
+        showShadow: false,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _BarisDetail('Area', penawaran.area),
+            const SizedBox(height: 10),
+            _BarisDetail(
+              'Perkiraan batas',
+              GayaBerbagi.tanggal(penawaran.kedaluwarsa),
+            ),
+            const SizedBox(height: 6),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: StatusBadge.batasPenawaran(
+                Penawaran.hariKeBatas(penawaran.kedaluwarsa),
               ),
             ),
-        ],
+            const SizedBox(height: 10),
+            _BarisDetail('Petunjuk', penawaran.petunjuk),
+          ],
+        ),
+      ),
+      const SizedBox(height: 14),
+      InfoCallout(
+        title: 'Lokasi umum',
+        body: 'Titik di peta menunjukkan area umum, bukan alamat persis.',
+        tone: InfoCalloutTone.tealTint,
+        compact: true,
+        ctaLabel: punyaLokasi ? 'Lihat lokasi di Peta' : null,
+        onCtaPressed: punyaLokasi && bukaPeta != null && !_menyimpan
+            ? () => bukaPeta(penawaran.id.toString())
+            : null,
+      ),
+      if (penawaran.pemilikId case final pemilikId?
+          when tersedia && pemilikId > 0 && !milikSendiri) ...[
+        const SizedBox(height: 14),
+        FilledButton(
+          onPressed: () => _hubungiDonor(pemilikId, penawaran.namaMakanan),
+          style: GayaBerbagi.tombol,
+          child: const Text('Hubungi donor'),
+        ),
       ],
-    );
+      if (milikSendiri) ...[
+        const SizedBox(height: 14),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            if (penawaran.aktif) ...[
+              FilledButton(
+                onPressed: _menyimpan
+                    ? null
+                    : () => _konfirmasi(penawaran, hapus: false),
+                style: GayaBerbagi.tombol,
+                child: const Text('Tandai sudah diambil'),
+              ),
+              OutlinedButton(
+                onPressed: _menyimpan ? null : () => _edit(penawaran),
+                style: GayaBerbagi.tombolGaris(),
+                child: const Text('Edit'),
+              ),
+            ],
+            OutlinedButton(
+              onPressed: _menyimpan
+                  ? null
+                  : () => _konfirmasi(penawaran, hapus: true),
+              style: GayaBerbagi.tombolGaris(warna: AppColors.dangerFg),
+              child: const Text('Hapus penawaran'),
+            ),
+          ],
+        ),
+        if (_menyimpan)
+          const Padding(
+            padding: EdgeInsets.only(top: 12),
+            child: LinearProgressIndicator(
+              semanticsLabel: 'Menyimpan perubahan',
+            ),
+          ),
+      ],
+    ]);
   }
+
+  Widget _layoutDetail(Penawaran penawaran, List<Widget> informasi) =>
+      LayoutBuilder(
+        builder: (context, constraints) {
+          final lebar = GayaBerbagi.layoutLebar(context, constraints.maxWidth);
+          final foto = Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              FotoPenawaran(penawaran: penawaran, tinggi: lebar ? 360 : 232),
+              if (penawaran.pinGagal) ...[
+                const SizedBox(height: 8),
+                PesanBerbagi(
+                  pesan: 'Foto penawaran gagal dimuat.',
+                  onRetry: _muatUlang,
+                ),
+              ],
+            ],
+          );
+          return Center(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: lebar ? 1080 : 560),
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+                children: [
+                  if (lebar)
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(child: foto),
+                        const SizedBox(width: 24),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: informasi,
+                          ),
+                        ),
+                      ],
+                    )
+                  else ...[
+                    foto,
+                    const SizedBox(height: 14),
+                    ...informasi,
+                  ],
+                ],
+              ),
+            ),
+          );
+        },
+      );
 }
 
 class _BarisDetail extends StatelessWidget {

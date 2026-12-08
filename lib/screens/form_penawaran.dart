@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 
+import '../app_routes.dart';
 import '../models/food_item.dart';
 import '../models/penawaran.dart';
-import '../services/shared_post_api.dart';
+import '../domain/repositories.dart';
+import '../domain/repository_failure.dart';
+import '../state/app_state.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../widgets/editorial_card.dart';
@@ -16,10 +19,16 @@ typedef _PilihanForm = ({
 });
 
 class FormPenawaran extends StatefulWidget {
-  const FormPenawaran({super.key, required this.api, this.penawaran});
+  const FormPenawaran({
+    super.key,
+    required this.api,
+    this.penawaran,
+    this.makananAwalId,
+  });
 
-  final SharedPostApi api;
+  final SharedPostRepository api;
   final Penawaran? penawaran;
+  final int? makananAwalId;
 
   @override
   State<FormPenawaran> createState() => _FormPenawaranState();
@@ -31,7 +40,9 @@ class _FormPenawaranState extends State<FormPenawaran> {
     text: widget.penawaran?.petunjuk,
   );
   late Future<_PilihanForm> _pilihan = _muatPilihan();
-  late int? _lokasiId = widget.penawaran?.lokasiId;
+  late int? _lokasiId =
+      widget.penawaran?.lokasiId ??
+      int.tryParse(AppStateScope.maybeRead(context)?.defaultLocation?.id ?? '');
   int? _makananId;
   bool _menyimpan = false;
   String? _pesanGagal;
@@ -47,6 +58,14 @@ class _FormPenawaranState extends State<FormPenawaran> {
       else
         widget.api.pilihanMakanan(),
     ]);
+    if (!_edit &&
+        _makananId == null &&
+        makanan.any((item) => item.id == widget.makananAwalId)) {
+      _makananId = widget.makananAwalId;
+    }
+    if (_lokasiId != null && !lokasi.any((item) => item.id == _lokasiId)) {
+      _lokasiId = null;
+    }
     return (makanan: makanan, lokasi: lokasi);
   }
 
@@ -147,14 +166,18 @@ class _FormPenawaranState extends State<FormPenawaran> {
   }
 
   Future<void> _kelolaLokasi() async {
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute(
-        builder: (_) => const LokasiTersimpan(tampilkanDrawer: false),
-      ),
+    await openAppPage<void>(
+      context,
+      '${AppRoutes.locations}?manage=1',
+      fallback: (_) => const LokasiTersimpan(tampilkanDrawer: false),
     );
     if (!mounted) return;
     final pilihan = _muatPilihan();
+    final bawaanBaru = int.tryParse(
+      AppStateScope.maybeRead(context)?.defaultLocation?.id ?? '',
+    );
     setState(() {
+      _lokasiId ??= bawaanBaru;
       _pilihan = pilihan;
     });
   }

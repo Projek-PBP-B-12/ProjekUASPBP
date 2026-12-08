@@ -4,17 +4,11 @@ import 'dart:io';
 
 import 'package:http/http.dart' as http;
 
+import '../domain/repositories.dart';
+import '../domain/repository_failure.dart';
 import '../models/saved_location.dart';
 
-/// Exception thrown by [NominatimService] on validation, throttling, or network issues.
-class GeocodingException implements Exception {
-  const GeocodingException(this.message);
-
-  final String message;
-
-  @override
-  String toString() => message;
-}
+export '../domain/repository_failure.dart' show GeocodingException;
 
 class _CachedGeocodeEntry {
   const _CachedGeocodeEntry({required this.results, required this.expiresAt});
@@ -25,7 +19,7 @@ class _CachedGeocodeEntry {
 
 /// Indonesia-scoped OpenStreetMap Nominatim geocoding service matching
 /// `Location/services.py` (min 3 chars, 1s rate guard, 24h cache, exact AREA_KEYS).
-class NominatimService {
+class NominatimService implements GeocodingRepository {
   NominatimService({http.Client? client, DateTime Function()? nowProvider})
     : _client = client ?? http.Client(),
       _nowProvider = nowProvider ?? DateTime.now;
@@ -168,6 +162,7 @@ class NominatimService {
   }
 
   /// Searches Indonesian addresses via Nominatim, or offline Depok catalog in demo mode.
+  @override
   Future<List<GeocodingCandidate>> search(
     String query, {
     bool offlineFallback = false,

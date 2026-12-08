@@ -1,33 +1,56 @@
-import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 
 import 'models/food_item.dart';
-//import 'models/food_offer.dart';
+import 'models/penawaran.dart';
 
 /// Canonical named route constants for TitikLapar screens.
 abstract final class AppRoutes {
   static const String onboarding = '/onboarding';
   static const String login = '/login';
   static const String register = '/register';
-  static const String shell = '/app';
-  static const String home = '/home';
+  static const String home = '/';
   static const String inventory = '/inventory';
   static const String addFood = '/food/add';
-  static const String editFood = '/food/edit';
-  static const String foodDetail = '/food/detail';
+  static const String editFood = '/inventory/edit';
   static const String sharing = '/sharing';
-  static const String createOffer = '/offers/create';
-  static const String offerDetail = '/offers/detail';
+  static const String createOffer = '/sharing/new';
   static const String map = '/map';
   static const String locations = '/locations';
   static const String notifications = '/notifications';
   static const String profile = '/profile';
   static const String editProfile = '/profile/edit';
-  static const String serverSettings = '/settings/server';
+
+  static String offerDetail(int id) => '$sharing/$id';
+  static String offerEdit(int id) => '${offerDetail(id)}/edit';
+
+  static String offerForFood(String foodId) =>
+      Uri(path: createOffer, queryParameters: {'food': foodId}).toString();
+
+  static String focusOnMap(String offerId) =>
+      Uri(path: map, queryParameters: {'offer': offerId}).toString();
 }
 
 typedef FoodItemCallback = void Function(FoodItem food);
-//typedef FoodOfferCallback = void Function(FoodOffer offer);
 typedef OfferIdCallback = void Function(String offerId);
+
+class OfferRoutePreview {
+  const OfferRoutePreview(this.offer, {this.onUnavailable});
+
+  final Penawaran offer;
+  final VoidCallback? onUnavailable;
+}
+
+Future<T?> openAppPage<T>(
+  BuildContext context,
+  String path, {
+  Object? extra,
+  required WidgetBuilder fallback,
+}) {
+  final router = GoRouter.maybeOf(context);
+  return router?.push<T>(path, extra: extra) ??
+      Navigator.of(context).push<T>(MaterialPageRoute<T>(builder: fallback));
+}
 
 /// Strongly typed navigation callback contract shared across screen workers.
 class TitikRouteCallbacks {

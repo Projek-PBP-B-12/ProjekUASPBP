@@ -5,7 +5,9 @@ import 'package:flutter/material.dart';
 
 import '../app_routes.dart';
 import '../models/penawaran.dart';
-import '../services/shared_post_api.dart';
+import '../domain/repositories.dart';
+import '../domain/repository_failure.dart';
+import '../state/app_state.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../widgets/left_drawer.dart';
@@ -13,6 +15,7 @@ import '../widgets/main_app_bar.dart';
 import '../widgets/penawaran_card.dart';
 import 'detail_penawaran.dart';
 import 'form_penawaran.dart';
+import 'peta_berbagi.dart';
 
 class PapanBerbagi extends StatefulWidget {
   const PapanBerbagi({
@@ -22,7 +25,7 @@ class PapanBerbagi extends StatefulWidget {
     this.onOpenMapForOffer,
   });
 
-  final SharedPostApi? api;
+  final SharedPostRepository? api;
   final int? userId;
   final OfferIdCallback? onOpenMapForOffer;
 
@@ -32,7 +35,11 @@ class PapanBerbagi extends StatefulWidget {
 
 class _PapanBerbagiState extends State<PapanBerbagi> {
   static const _jedaPencarian = Duration(milliseconds: 350);
-  late final SharedPostApi _api = widget.api ?? SharedPostApi();
+  static const _ukuranHalaman = 6;
+  late final AppState? _session = AppStateScope.maybeRead(context);
+  late final SharedPostRepository _api =
+      widget.api ?? AppStateScope.read(context).sharedPosts;
+  int? get _userId => widget.userId ?? _session?.userId;
   final _kolomCari = TextEditingController();
   final _penawaran = <int, Penawaran>{};
   final _diproses = <int>{};
@@ -43,6 +50,9 @@ class _PapanBerbagiState extends State<PapanBerbagi> {
   RadiusPenawaran _radius = RadiusPenawaran.dua;
   UrutanPenawaran _urutan = UrutanPenawaran.terdekat;
   bool _jarakTersedia = false;
+  bool _pinGagal = false;
+  bool _dariCache = false;
+  int _batasTampil = _ukuranHalaman;
   HalamanPenawaran? _halaman;
   bool _memuat = false;
   String? _pesanGagal;
@@ -74,6 +84,9 @@ class _PapanBerbagiState extends State<PapanBerbagi> {
       if (mulaiUlang) {
         _halaman = null;
         _penawaran.clear();
+        _batasTampil = _ukuranHalaman;
+        _pinGagal = false;
+        _dariCache = false;
       }
     });
 
@@ -96,6 +109,10 @@ class _PapanBerbagiState extends State<PapanBerbagi> {
         }
         _halaman = hasil;
         _jarakTersedia = hasil.jarakTersedia;
+        if (!lanjutan) {
+          _pinGagal = hasil.pinGagal;
+          _dariCache = hasil.dariCache;
+        }
       });
     } on SharedPostException catch (error) {
       if (!mounted || permintaan != _nomorMuat) return;
@@ -108,6 +125,11 @@ class _PapanBerbagiState extends State<PapanBerbagi> {
         setState(() => _memuat = false);
       }
     }
+  }
+
+  void _tampilkanLanjutan() {
+    setState(() => _batasTampil += _ukuranHalaman);
+    if (_penawaran.length < _batasTampil) _muat(lanjutan: true);
   }
 
   void _ubahPencarian(String nilai) {
@@ -158,23 +180,45 @@ class _PapanBerbagiState extends State<PapanBerbagi> {
   }
 
   Future<void> _bukaDetail(Penawaran penawaran) => _bukaHalaman(
+    AppRoutes.offerDetail(penawaran.id),
     (context) => DetailPenawaran(
       api: _api,
       ringkasan: penawaran,
-      userId: widget.userId,
-      onOpenMapForOffer: widget.onOpenMapForOffer,
-      onTidakTersedia: () {
-        if (mounted) _muat(mulaiUlang: true);
-      },
+      userId: _userId,
+      onOpenMapForOffer:
+          widget.onOpenMapForOffer ?? (_session == null ? null : _bukaPeta),
+      onTidakTersedia: _segarkanPapan,
     ),
+    extra: OfferRoutePreview(penawaran, onUnavailable: _segarkanPapan),
   );
 
-  Future<void> _bukaForm() =>
-      _bukaHalaman((context) => FormPenawaran(api: _api));
+  void _segarkanPapan() {
+    if (mounted) _muat(mulaiUlang: true);
+  }
 
-  Future<void> _bukaHalaman(WidgetBuilder builder) async {
-    final hasil = await Navigator.of(context)
-        .push<HasilPenawaran>(MaterialPageRoute(builder: builder));
+  Future<void> _bukaPeta(String offerId) async {
+    await openAppPage<void>(
+      context,
+      AppRoutes.focusOnMap(offerId),
+      fallback: (_) => PetaBerbagi(focusOfferId: offerId),
+    );
+    if (mounted) await _muat(mulaiUlang: true);
+  }
+
+  Future<void> _bukaForm() =>
+      _bukaHalaman(AppRoutes.createOffer, (_) => FormPenawaran(api: _api));
+
+  Future<void> _bukaHalaman(
+    String path,
+    WidgetBuilder builder, {
+    Object? extra,
+  }) async {
+    final hasil = await openAppPage<HasilPenawaran>(
+      context,
+      path,
+      extra: extra,
+      fallback: builder,
+    );
     if (!mounted || hasil == null) return;
     await _setelahPerubahan(hasil);
   }
@@ -191,7 +235,18 @@ class _PapanBerbagiState extends State<PapanBerbagi> {
     );
     if (!mounted || setuju != true || _diproses.contains(penawaran.id)) return;
 
-    setState(() => _diproses.add(penawaran.id));
+    final sebelum = _penawaran.entries.toList(growable: false);
+    final halamanSebelum = _halaman;
+    final permintaanSaatAksi = _nomorMuat;
+    setState(() {
+      _diproses.add(penawaran.id);
+      _penawaran.remove(penawaran.id);
+      if (_halaman case final halaman?) {
+        _halaman = halaman.salin(
+          jumlah: halaman.jumlah > 0 ? halaman.jumlah - 1 : 0,
+        );
+      }
+    });
     try {
       if (hapus) {
         await _api.hapus(penawaran.id);
@@ -204,6 +259,14 @@ class _PapanBerbagiState extends State<PapanBerbagi> {
       );
     } on SharedPostException catch (error) {
       if (mounted) {
+        setState(() {
+          if (permintaanSaatAksi == _nomorMuat) {
+            _penawaran
+              ..clear()
+              ..addEntries(sebelum);
+            _halaman = halamanSebelum;
+          }
+        });
         ScaffoldMessenger.of(context)
           ..hideCurrentSnackBar()
           ..showSnackBar(SnackBar(content: Text(error.pesan)));
@@ -222,56 +285,86 @@ class _PapanBerbagiState extends State<PapanBerbagi> {
 
   @override
   Widget build(BuildContext context) {
-    final penawaran = _penawaran.values.toList(growable: false);
+    final penawaran = _penawaran.values.take(_batasTampil).toList();
     return Scaffold(
       backgroundColor: AppColors.canvas,
       appBar: const MainAppBar(title: 'TitikLapar'),
       drawer: LeftDrawer(),
       body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 560),
-            child: RefreshIndicator(
-              color: AppColors.teal,
-              onRefresh: _muat,
-              child: ListView.builder(
-                key: const PageStorageKey('papan-berbagi'),
-                physics: const AlwaysScrollableScrollPhysics(),
-                keyboardDismissBehavior:
-                    ScrollViewKeyboardDismissBehavior.onDrag,
-                padding: const EdgeInsets.fromLTRB(20, 10, 20, 20),
-                itemCount: penawaran.length + 2,
-                itemBuilder: (context, indeks) {
-                  if (indeks == 0) return _judulPapan();
-                  if (indeks > penawaran.length) return _bagianBawah();
-                  final item = penawaran[indeks - 1];
-                  final menunggu = _diproses.contains(item.id);
-                  final sendiri =
-                      widget.userId != null && widget.userId == item.pemilikId;
-                  return Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
-                    child: PenawaranCard(
-                      penawaran: item,
-                      milikSendiri: sendiri,
-                      onOpen: menunggu ? null : () => _bukaDetail(item),
-                      onTandai: sendiri && !menunggu
-                          ? () => _ubahPenawaran(item, hapus: false)
-                          : null,
-                      onEdit: sendiri && !menunggu
-                          ? () => _bukaHalaman(
-                              (_) => FormPenawaran(api: _api, penawaran: item),
-                            )
-                          : null,
-                      onHapus: sendiri && !menunggu
-                          ? () => _ubahPenawaran(item, hapus: true)
-                          : null,
-                    ),
-                  );
-                },
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final lebar = GayaBerbagi.layoutLebar(
+              context,
+              constraints.maxWidth,
+            );
+            final jumlahBaris = lebar
+                ? (penawaran.length + 1) ~/ 2
+                : penawaran.length;
+            return Center(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: lebar ? 1080 : 560),
+                child: RefreshIndicator(
+                  color: AppColors.teal,
+                  onRefresh: () => _muat(mulaiUlang: true),
+                  child: ListView.builder(
+                    key: const PageStorageKey('papan-berbagi'),
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
+                    padding: const EdgeInsets.fromLTRB(20, 10, 20, 20),
+                    itemCount: jumlahBaris + 2,
+                    itemBuilder: (context, indeks) {
+                      if (indeks == 0) return _judulPapan();
+                      if (indeks > jumlahBaris) return _bagianBawah();
+                      if (!lebar) return _kartu(penawaran[indeks - 1]);
+                      final pertama = (indeks - 1) * 2;
+                      final kedua = pertama + 1;
+                      return Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(child: _kartu(penawaran[pertama])),
+                          const SizedBox(width: 16),
+                          Expanded(
+                            child: kedua < penawaran.length
+                                ? _kartu(penawaran[kedua])
+                                : const SizedBox.shrink(),
+                          ),
+                        ],
+                      );
+                    },
+                  ),
+                ),
               ),
-            ),
-          ),
+            );
+          },
         ),
+      ),
+    );
+  }
+
+  Widget _kartu(Penawaran item) {
+    final menunggu = _diproses.contains(item.id);
+    final sendiri = _userId != null && _userId == item.pemilikId;
+    return Padding(
+      key: ValueKey(item.id),
+      padding: const EdgeInsets.only(bottom: 10),
+      child: PenawaranCard(
+        penawaran: item,
+        milikSendiri: sendiri,
+        onOpen: menunggu ? null : () => _bukaDetail(item),
+        onTandai: sendiri && !menunggu
+            ? () => _ubahPenawaran(item, hapus: false)
+            : null,
+        onEdit: sendiri && !menunggu
+            ? () => _bukaHalaman(
+                AppRoutes.offerEdit(item.id),
+                (_) => FormPenawaran(api: _api, penawaran: item),
+                extra: item,
+              )
+            : null,
+        onHapus: sendiri && !menunggu
+            ? () => _ubahPenawaran(item, hapus: true)
+            : null,
       ),
     );
   }
@@ -317,6 +410,28 @@ class _PapanBerbagiState extends State<PapanBerbagi> {
         ],
       ),
       const SizedBox(height: 12),
+      AnimatedSize(
+        duration: GayaBerbagi.durasiAnimasi(context),
+        curve: Curves.easeOutCubic,
+        alignment: Alignment.topCenter,
+        child: _dariCache && _penawaran.isNotEmpty
+            ? Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: PesanBerbagi(
+                  pesan: 'Menampilkan data tersimpan (offline).',
+                  onRetry: () => _muat(mulaiUlang: true),
+                ),
+              )
+            : _pinGagal && _penawaran.isNotEmpty
+            ? Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: PesanBerbagi(
+                  pesan: 'Foto dan jarak penawaran gagal dimuat.',
+                  onRetry: () => _muat(mulaiUlang: true),
+                ),
+              )
+            : const SizedBox.shrink(),
+      ),
     ],
   );
 
@@ -449,7 +564,7 @@ class _PapanBerbagiState extends State<PapanBerbagi> {
                 for (final pilihan in RadiusPenawaran.values)
                   PopupMenuItem(value: pilihan, child: Text(pilihan.label)),
               ],
-              child: _pilihanJarak(radius.label, dipilih: false),
+              child: _pilihanJarak(radius.label, Icons.radar_outlined),
             ),
             PopupMenuButton<UrutanPenawaran>(
               key: const ValueKey('urutan-penawaran'),
@@ -461,11 +576,11 @@ class _PapanBerbagiState extends State<PapanBerbagi> {
                 for (final pilihan in UrutanPenawaran.values)
                   PopupMenuItem(value: pilihan, child: Text(pilihan.label)),
               ],
-              child: _pilihanJarak(urutan.label, dipilih: _jarakTersedia),
+              child: _pilihanJarak(urutan.label, Icons.sort_rounded),
             ),
           ],
         ),
-        if (!_jarakTersedia && (_halaman?.jumlah ?? 0) > 0) ...[
+        if (!_jarakTersedia && !_pinGagal && (_halaman?.jumlah ?? 0) > 0) ...[
           const SizedBox(height: 6),
           Text(
             'Jarak belum tersedia. Periksa lokasi bawaan di Profil.',
@@ -476,33 +591,30 @@ class _PapanBerbagiState extends State<PapanBerbagi> {
     );
   }
 
-  Widget _pilihanJarak(String label, {required bool dipilih}) => DecoratedBox(
-    decoration: ShapeDecoration(
-      color: dipilih ? AppColors.teal : AppColors.surface,
-      shape: StadiumBorder(
-        side: dipilih
-            ? BorderSide.none
-            : const BorderSide(color: AppColors.border),
+  Widget _pilihanJarak(String label, IconData icon) {
+    final warna = _jarakTersedia ? AppColors.tealDark : AppColors.textSecondary;
+    return Ink(
+      decoration: BoxDecoration(
+        color: _jarakTersedia ? AppColors.tealTint : AppColors.surface,
+        border: Border.all(color: AppColors.border),
+        borderRadius: BorderRadius.circular(8),
       ),
-    ),
-    child: Padding(
-      padding: EdgeInsets.symmetric(
-        horizontal: dipilih ? 12 : 13,
-        vertical: dipilih ? 6 : 7,
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 16, color: warna),
+          const SizedBox(width: 6),
+          Text(
+            label,
+            style: GayaBerbagi.isi(warna: warna, bobot: FontWeight.w600),
+          ),
+          const SizedBox(width: 4),
+          Icon(Icons.expand_more_rounded, size: 16, color: warna),
+        ],
       ),
-      child: Text(
-        label,
-        style: GayaBerbagi.isi(
-          warna: dipilih
-              ? AppColors.surface
-              : _jarakTersedia
-              ? AppColors.textPrimary
-              : AppColors.textSecondary,
-          bobot: dipilih ? FontWeight.w600 : FontWeight.w500,
-        ).copyWith(height: 1.25, letterSpacing: 0),
-      ),
-    ),
-  );
+    );
+  }
 
   Widget _chipKategori(KategoriPenawaran? kategori) {
     final dipilih = _kategori == kategori;
@@ -533,14 +645,19 @@ class _PapanBerbagiState extends State<PapanBerbagi> {
   }
 
   Widget _bagianBawah() {
+    final Widget isi;
     if (_pesanGagal case final pesan?) {
-      return PesanBerbagi(
-        pesan: pesan,
-        onRetry: () => _muat(lanjutan: _gagalMuatLanjutan),
+      isi = SizedBox(
+        key: ValueKey(('gagal', pesan)),
+        width: double.infinity,
+        child: PesanBerbagi(
+          pesan: pesan,
+          onRetry: () => _muat(lanjutan: _gagalMuatLanjutan),
+        ),
       );
-    }
-    if (_memuat) {
-      return const Padding(
+    } else if (_memuat) {
+      isi = const Padding(
+        key: ValueKey('memuat'),
         padding: EdgeInsets.all(16),
         child: Center(
           child: CircularProgressIndicator(
@@ -549,28 +666,43 @@ class _PapanBerbagiState extends State<PapanBerbagi> {
           ),
         ),
       );
-    }
-    if (_penawaran.isEmpty) {
+    } else if (_penawaran.isEmpty) {
       final dalamRadius = _jarakTersedia && _radius != RadiusPenawaran.semua;
       final pesan = _kataKunci.isNotEmpty || _kategori != null || dalamRadius
           ? 'Tidak ada penawaran yang cocok.'
           : _milikSaya
           ? 'Belum ada penawaran aktif milikmu.'
           : 'Belum ada penawaran aktif.';
-      return PesanBerbagi(pesan: pesan);
-    }
-    if (_halaman?.halamanBerikutnya != null) {
-      return OutlinedButton(
-        onPressed: () => _muat(lanjutan: true),
-        style: GayaBerbagi.tombolGaris(
-          tinggi: 34,
-          warna: AppColors.teal,
-          ukuranTeks: 12,
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-        ),
-        child: const Text('Lihat lebih banyak penawaran'),
+      isi = SizedBox(
+        key: ValueKey(('kosong', pesan)),
+        width: double.infinity,
+        child: PesanBerbagi(pesan: pesan),
       );
+    } else if (_penawaran.length > _batasTampil ||
+        _halaman?.halamanBerikutnya != null) {
+      isi = SizedBox(
+        key: const ValueKey('lanjutan'),
+        width: double.infinity,
+        child: OutlinedButton(
+          onPressed: _tampilkanLanjutan,
+          style: GayaBerbagi.tombolGaris(
+            tinggi: 34,
+            warna: AppColors.teal,
+            ukuranTeks: 12,
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+          ),
+          child: const Text('Lihat lebih banyak penawaran'),
+        ),
+      );
+    } else {
+      isi = const SizedBox.shrink(key: ValueKey('selesai'));
     }
-    return const SizedBox.shrink();
+
+    return AnimatedSwitcher(
+      duration: GayaBerbagi.durasiAnimasi(context),
+      switchInCurve: Curves.easeOut,
+      switchOutCurve: Curves.easeIn,
+      child: isi,
+    );
   }
 }

@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 
+import '../../app_routes.dart';
 import '../../models/user_profile.dart';
-import '../../services/api_client.dart';
+import '../../domain/repository_failure.dart';
 import '../../state/app_state.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_spacing.dart';
@@ -74,6 +76,11 @@ class _RegisterScreenState extends State<RegisterScreen> {
       cb();
       return;
     }
+    final router = GoRouter.maybeOf(context);
+    if (router != null) {
+      router.go(AppRoutes.home);
+      return;
+    }
     Navigator.of(context).pushAndRemoveUntil(
       MaterialPageRoute<void>(builder: (_) => const Beranda()),
       (_) => false,
@@ -84,6 +91,11 @@ class _RegisterScreenState extends State<RegisterScreen> {
     final cb = widget.onGoToLogin;
     if (cb != null) {
       cb();
+      return;
+    }
+    final router = GoRouter.maybeOf(context);
+    if (router != null) {
+      router.go(AppRoutes.login);
       return;
     }
     Navigator.of(context).pushReplacement(

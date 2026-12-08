@@ -3,7 +3,8 @@ import 'package:flutter/material.dart';
 
 // Model & Service Imports
 import 'package:projekuaspbp/models/notification.dart';
-import 'package:projekuaspbp/services/notification_dummy.dart';
+import 'package:projekuaspbp/domain/repository_failure.dart';
+import 'package:projekuaspbp/state/app_state.dart';
 
 // Widget Imports
 import 'package:projekuaspbp/widgets/left_drawer.dart';
@@ -15,6 +16,8 @@ import 'package:projekuaspbp/widgets/status_badge.dart';
 //Theme Imports
 import 'package:projekuaspbp/theme/app_spacing.dart';
 
+import 'makananku/makananku.dart';
+
 class Notifikasi extends StatefulWidget {
   const Notifikasi({super.key});
 
@@ -23,36 +26,54 @@ class Notifikasi extends StatefulWidget {
 }
 
 class _NotifikasiState extends State<Notifikasi> {
-  // Disimpan di sini agar data hanya diambil sekali, bukan setiap build().
-  late Future<List<AppNotification>> _notifikasiFuture;
+  late final _session = AppStateScope.read(context);
+  late final _api = _session.notifications;
+  late Future<List<AppNotification>> _notifikasiFuture = _api
+      .getNotifications();
   bool _hanyaBelumDibaca = false;
 
-  // ID notifikasi yang sudah ditandai dibaca di HP.
-  // Sementara (belum ada login); nanti ditambah pemanggilan
-  // POST /api/notifications/{id}/read/ di _tandaiDibaca.
-  final Set<String> _dibacaLokal = {};
-  void _tandaiDibaca(AppNotification notifikasi) {
-    setState(() => _dibacaLokal.add(notifikasi.id));
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        const SnackBar(content: Text('Notifikasi ditandai sudah dibaca.')),
-      );
+  final _sedangDitandai = <String>{};
+  final _dibaca = <String, AppNotification>{};
+
+  Future<void> _tandaiDibaca(AppNotification notifikasi) async {
+    if (!_sedangDitandai.add(notifikasi.id)) return;
+    setState(() {});
+    try {
+      final updated = await _api.markRead(notifikasi.id);
+      if (mounted) setState(() => _dibaca[updated.id] = updated);
+    } on ApiException catch (error) {
+      if (mounted) _pesan(error.message);
+    } finally {
+      if (mounted) setState(() => _sedangDitandai.remove(notifikasi.id));
+    }
   }
 
-  @override
-  void initState() {
-    super.initState();
-    _notifikasiFuture = ambilNotifikasiContoh();
+  void _pesan(String message) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<void> _bukaMakanan(String id) async {
+    try {
+      final food = await _session.foods.detail(id);
+      if (mounted) await showFoodDetail(context, food);
+    } on ApiException catch (error) {
+      if (mounted) _pesan(error.message);
+    }
   }
 
   // Dipanggil saat tombol "Coba lagi" ditekan atau layar ditarik ke bawah.
   Future<void> _muatUlang() async {
-    final future = ambilNotifikasiContoh();
+    final future = _api.getNotifications();
     setState(() {
       _notifikasiFuture = future;
     });
-    await future;
+    try {
+      await future;
+    } on ApiException {
+      // FutureBuilder menampilkan error dan tombol coba lagi.
+    }
   }
 
   @override
@@ -76,8 +97,10 @@ class _NotifikasiState extends State<Notifikasi> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Text(
-                      'Gagal memuat notifikasi.',
+                    Text(
+                      snapshot.error is ApiException
+                          ? (snapshot.error! as ApiException).message
+                          : 'Gagal memuat notifikasi.',
                       textAlign: TextAlign.center,
                     ),
                     const SizedBox(height: 12),
@@ -93,10 +116,7 @@ class _NotifikasiState extends State<Notifikasi> {
           }
 
           final daftar = (snapshot.data ?? const <AppNotification>[])
-              .map(
-                (n) =>
-                    _dibacaLokal.contains(n.id) ? n.copyWith(isRead: true) : n,
-              )
+              .map((n) => _dibaca[n.id] ?? n)
               .toList();
 
           // 3. Berhasil tapi kosong
@@ -171,8 +191,18 @@ class _NotifikasiState extends State<Notifikasi> {
                 for (final notifikasi in ditampilkan) ...[
                   NotificationCard(
                     notifikasi: notifikasi,
-                    onTandaiDibaca: () => _tandaiDibaca(notifikasi),
+                    onTandaiDibaca: _sedangDitandai.contains(notifikasi.id)
+                        ? null
+                        : () => _tandaiDibaca(notifikasi),
                   ),
+                  if (notifikasi.foodItemId case final id?)
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton(
+                        onPressed: () => _bukaMakanan(id),
+                        child: const Text('Lihat makanan'),
+                      ),
+                    ),
                   const SizedBox(height: AppSpacing.md),
                 ],
                 //catatan di bawah

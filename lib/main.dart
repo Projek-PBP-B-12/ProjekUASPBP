@@ -1,35 +1,55 @@
-// Flutter Imports
 import 'package:flutter/material.dart';
+import 'package:flutter_web_plugins/url_strategy.dart';
+import 'package:go_router/go_router.dart';
 
-// Screen Imports
-import 'package:projekuaspbp/screens/landing_page.dart';
-import 'package:projekuaspbp/screens/beranda.dart';
-
-// Widget Imports
-//--
+import 'app_router.dart';
+import 'state/app_state.dart';
+import 'theme/app_theme.dart';
 
 void main() {
+  setUrlStrategy(const HashUrlStrategy());
   runApp(const MyApp());
 }
 
-class MyApp extends StatelessWidget {
-  const MyApp({super.key});
+class MyApp extends StatefulWidget {
+  const MyApp({super.key, this.state});
 
-  // This widget is the root of your application.
+  final AppState? state;
+
+  @override
+  State<MyApp> createState() => _MyAppState();
+}
+
+class _MyAppState extends State<MyApp> {
+  late final AppState _state = widget.state ?? AppState();
+  late final GoRouter _router;
+
+  @override
+  void initState() {
+    super.initState();
+    _router = createAppRouter(
+      _state,
+      restored: widget.state == null ? _state.restoreSession() : null,
+    );
+  }
+
+  @override
+  void dispose() {
+    _router.dispose();
+    if (widget.state == null) _state.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'TitikLapar',
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: Color(0xFFE6ECD9),
-          primary: Color.fromARGB(255, 103, 143, 17),
-          secondary: Color(0xFF176D70),
-        ),
-        useMaterial3: true,
+    return AppStateScope(
+      state: _state,
+      child: MaterialApp.router(
+        title: 'TitikLapar',
+        debugShowCheckedModeBanner: false,
+        theme: AppTheme.light,
+        routerConfig: _router,
       ),
-      home: Beranda(),
     );
   }
 }

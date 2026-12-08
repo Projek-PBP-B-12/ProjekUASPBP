@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../theme/food_category_icon.dart';
+
 import '../models/saved_location.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
