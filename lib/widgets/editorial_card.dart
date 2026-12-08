@@ -14,6 +14,7 @@ class EditorialCard extends StatelessWidget {
     this.highlighted = false,
     this.backgroundColor,
     this.onTap,
+    this.showShadow = true,
   });
 
   final Widget child;
@@ -23,6 +24,7 @@ class EditorialCard extends StatelessWidget {
   final bool highlighted;
   final Color? backgroundColor;
   final VoidCallback? onTap;
+  final bool showShadow;
 
   @override
   Widget build(BuildContext context) {
@@ -36,7 +38,7 @@ class EditorialCard extends StatelessWidget {
         color: backgroundColor ?? AppColors.surface,
         borderRadius: borderRadius,
         border: Border.all(color: borderColor, width: borderWidth),
-        boxShadow: AppColors.cardShadow,
+        boxShadow: showShadow ? AppColors.cardShadow : null,
       ),
       child: Material(
         color: Colors.transparent,
@@ -45,15 +47,9 @@ class EditorialCard extends StatelessWidget {
             ? InkWell(
                 onTap: onTap,
                 borderRadius: borderRadius,
-                child: Padding(
-                  padding: padding,
-                  child: child,
-                ),
+                child: Padding(padding: padding, child: child),
               )
-            : Padding(
-                padding: padding,
-                child: child,
-              ),
+            : Padding(padding: padding, child: child),
       ),
     );
   }

@@ -1,9 +1,14 @@
 import 'package:flutter/material.dart';
 
+import '../models/food_item.dart';
 import '../models/penawaran.dart';
 import '../services/shared_post_api.dart';
-import '../widgets/main_app_bar.dart';
+import '../theme/app_colors.dart';
+import '../theme/app_spacing.dart';
+import '../widgets/editorial_card.dart';
+import '../widgets/info_callout.dart';
 import '../widgets/penawaran_card.dart';
+import 'lokasi_tersimpan.dart';
 
 typedef _PilihanForm = ({
   List<PilihanPenawaran> makanan,
@@ -97,18 +102,19 @@ class _FormPenawaranState extends State<FormPenawaran> {
     return PopScope(
       canPop: !_menyimpan,
       child: Scaffold(
-        appBar: MainAppBar(title: judul),
-        backgroundColor: const Color(0xFFF7F7F0),
+        appBar: GayaBerbagi.appBar(context, judul, bisaKembali: !_menyimpan),
+        backgroundColor: AppColors.canvas,
         body: SafeArea(
           child: Center(
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 660),
+              constraints: const BoxConstraints(maxWidth: 560),
               child: FutureBuilder<_PilihanForm>(
                 future: _pilihan,
                 builder: (context, snapshot) {
                   if (snapshot.connectionState != ConnectionState.done) {
                     return const Center(
                       child: CircularProgressIndicator(
+                        color: AppColors.teal,
                         semanticsLabel: 'Memuat pilihan penawaran',
                       ),
                     );
@@ -121,12 +127,16 @@ class _FormPenawaranState extends State<FormPenawaran> {
                         pesan: error is SharedPostException
                             ? error.pesan
                             : 'Pilihan formulir gagal dimuat.',
-                        onRetry: () =>
-                            setState(() => _pilihan = _muatPilihan()),
+                        onRetry: () {
+                          final pilihan = _muatPilihan();
+                          setState(() {
+                            _pilihan = pilihan;
+                          });
+                        },
                       ),
                     );
                   }
-                  return _isiForm(judul, snapshot.requireData);
+                  return _isiForm(snapshot.requireData);
                 },
               ),
             ),
@@ -136,144 +146,203 @@ class _FormPenawaranState extends State<FormPenawaran> {
     );
   }
 
-  Widget _isiForm(String judul, _PilihanForm pilihan) {
+  Future<void> _kelolaLokasi() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => const LokasiTersimpan(tampilkanDrawer: false),
+      ),
+    );
+    if (!mounted) return;
+    final pilihan = _muatPilihan();
+    setState(() {
+      _pilihan = pilihan;
+    });
+  }
+
+  Widget _isiForm(_PilihanForm pilihan) {
     final bisaDisimpan =
         !_menyimpan &&
         (_edit || pilihan.makanan.isNotEmpty) &&
         pilihan.lokasi.isNotEmpty;
+
     return ListView(
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
       children: [
-        Text(judul, style: GayaBerbagi.judul(32)),
-        const SizedBox(height: 8),
         Text(
           _edit
-              ? 'Perbarui area atau petunjuk pengambilan.'
-              : 'Pilih makanan dari inventori dan tulis cara pengambilannya.',
+              ? 'Perbarui lokasi atau petunjuk pengambilan.'
+              : 'Pilih makanan dan lokasi tersimpan milikmu.',
+          style: GayaBerbagi.isi(warna: AppColors.textSecondary),
         ),
-        const SizedBox(height: 24),
-        Card(
-          margin: EdgeInsets.zero,
-          elevation: 0,
-          color: Colors.white,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-            side: const BorderSide(color: GayaBerbagi.garis),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.all(20),
-            child: Form(
-              key: _formKey,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (widget.penawaran case final penawaran?)
-                    InputDecorator(
-                      decoration: _dekorasi('Makanan', 'food_item'),
-                      child: Text(penawaran.namaMakanan),
-                    )
-                  else
-                    _dropdown(
-                      kolom: 'food_item',
-                      label: 'Makanan dari inventori',
-                      pilihan: pilihan.makanan,
-                      id: _makananId,
-                      jikaKosong:
-                          'Belum ada makanan tersimpan yang bisa dibagikan.',
-                      onChanged: (id) => _makananId = id,
+        const SizedBox(height: 12),
+        EditorialCard(
+          padding: const EdgeInsets.fromLTRB(14, 16, 14, 16),
+          showShadow: false,
+          child: Form(
+            key: _formKey,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _label('Makanan yang dibagikan'),
+                if (widget.penawaran case final penawaran?)
+                  InputDecorator(
+                    decoration: _dekorasi('food_item'),
+                    child: Text(
+                      penawaran.namaMakanan,
+                      style: GayaBerbagi.isi(),
                     ),
-                  const SizedBox(height: 16),
+                  )
+                else ...[
                   _dropdown(
-                    kolom: 'location',
-                    label: 'Area pengambilan',
-                    pilihan: pilihan.lokasi,
-                    id: _lokasiId,
-                    jikaKosong: 'Tambahkan lokasi di menu Lokasi Tersimpan.',
-                    onChanged: (id) => _lokasiId = id,
+                    kolom: 'food_item',
+                    label: 'Makanan',
+                    pilihan: pilihan.makanan,
+                    id: _makananId,
+                    jikaKosong:
+                        'Belum ada makanan tersimpan yang bisa dibagikan.',
+                    onChanged: (id) => _makananId = id,
                   ),
-                  const SizedBox(height: 16),
-                  TextFormField(
-                    controller: _petunjuk,
-                    enabled: !_menyimpan,
-                    minLines: 3,
-                    maxLines: 5,
-                    decoration: _dekorasi('Petunjuk pengambilan', 'description')
-                        .copyWith(
-                          hintText:
-                              'Hubungi saya untuk menentukan waktu bertemu.',
-                          helperText: '10–1.000 karakter',
-                        ),
-                    onChanged: (_) {
-                      if (_kesalahanKolom.containsKey('description')) {
-                        setState(() => _kesalahanKolom.remove('description'));
-                      }
-                    },
-                    validator: (nilai) {
-                      final panjang = (nilai ?? '').trim().runes.length;
-                      if (panjang < 10) return 'Masukkan minimal 10 karakter.';
-                      if (panjang > 1000) {
-                        return 'Masukkan maksimal 1.000 karakter.';
-                      }
-                      return null;
-                    },
-                  ),
-                  const SizedBox(height: 12),
-                  const Text(
-                    'Cantumkan area umum. Sepakati alamat dan waktu temu melalui pesan pribadi.',
-                    style: TextStyle(fontSize: 13, color: GayaBerbagi.sekunder),
-                  ),
-                  if (_pesanGagal case final pesan?) ...[
-                    const SizedBox(height: 12),
-                    Text(
-                      pesan,
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.error,
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 20),
-                  Wrap(
-                    spacing: 12,
-                    runSpacing: 8,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      FilledButton(
-                        onPressed: bisaDisimpan ? _simpan : null,
-                        style: GayaBerbagi.tombol,
-                        child: Text(
-                          _menyimpan
-                              ? 'Menyimpan…'
-                              : _edit
-                              ? 'Simpan perubahan'
-                              : 'Terbitkan penawaran',
-                        ),
-                      ),
-                      TextButton(
-                        onPressed: _menyimpan
-                            ? null
-                            : () => Navigator.of(context).pop(),
-                        child: const Text('Batal'),
-                      ),
-                    ],
+                  const SizedBox(height: 10),
+                  Text(
+                    'Hanya makanan tersimpan dan belum kedaluwarsa.',
+                    style: GayaBerbagi.isi(ukuran: 11, warna: AppColors.teal),
                   ),
                 ],
-              ),
+                const SizedBox(height: 12),
+                _label('Lokasi pengambilan'),
+                _dropdown(
+                  kolom: 'location',
+                  label: 'Lokasi pengambilan',
+                  pilihan: pilihan.lokasi,
+                  id: _lokasiId,
+                  jikaKosong: 'Tambahkan lokasi di menu Lokasi Tersimpan.',
+                  onChanged: (id) => _lokasiId = id,
+                ),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton(
+                    onPressed: _menyimpan ? null : _kelolaLokasi,
+                    style: TextButton.styleFrom(
+                      foregroundColor: AppColors.teal,
+                      minimumSize: const Size(0, 36),
+                      padding: EdgeInsets.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      textStyle: GayaBerbagi.isi(ukuran: 11),
+                    ),
+                    child: const Text('+ Tambah / Kelola Lokasi Tersimpan'),
+                  ),
+                ),
+                _label('Petunjuk pengambilan (10–1.000 karakter)'),
+                TextFormField(
+                  controller: _petunjuk,
+                  enabled: !_menyimpan,
+                  minLines: 4,
+                  maxLines: 5,
+                  style: GayaBerbagi.isi().copyWith(height: 1.45),
+                  decoration: _dekorasi('description').copyWith(
+                    constraints: const BoxConstraints(minHeight: 86),
+                    hintText: 'Contoh: Ambil di lobi kos sore hari. Hubungi saya sebelum datang.',
+                  ),
+                  onChanged: (_) {
+                    if (_kesalahanKolom.containsKey('description')) {
+                      setState(() => _kesalahanKolom.remove('description'));
+                    }
+                  },
+                  validator: (nilai) {
+                    final panjang = (nilai ?? '').trim().runes.length;
+                    if (panjang < 10) return 'Masukkan minimal 10 karakter.';
+                    if (panjang > 1000) {
+                      return 'Masukkan maksimal 1.000 karakter.';
+                    }
+                    return null;
+                  },
+                ),
+                const SizedBox(height: 12),
+                const InfoCallout(
+                  title: 'Privasi lokasi',
+                  body: 'Peta publik membulatkan koordinat menjadi 3 desimal (~110 m).',
+                  tone: InfoCalloutTone.tealTint,
+                  compact: true,
+                ),
+                if (_pesanGagal case final pesan?) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    pesan,
+                    style: GayaBerbagi.isi(warna: AppColors.dangerFg),
+                  ),
+                ],
+              ],
             ),
           ),
+        ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(
+              flex: 11,
+              child: OutlinedButton(
+                onPressed: _menyimpan
+                    ? null
+                    : () => Navigator.of(context).pop(),
+                style: GayaBerbagi.tombolGaris(),
+                child: const Text('Batal'),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              flex: 23,
+              child: FilledButton(
+                onPressed: bisaDisimpan ? _simpan : null,
+                style: GayaBerbagi.tombol.copyWith(
+                  minimumSize: const WidgetStatePropertyAll(Size(0, 46)),
+                ),
+                child: Text(
+                  _menyimpan
+                      ? 'Menyimpan…'
+                      : _edit
+                      ? 'Simpan perubahan'
+                      : 'Buat penawaran',
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            ),
+          ],
         ),
       ],
     );
   }
 
-  InputDecoration _dekorasi(String label, String kolom) => InputDecoration(
-    labelText: label,
-    errorText: _kesalahanKolom[kolom],
-    errorMaxLines: 3,
-    border: const OutlineInputBorder(
-      borderRadius: BorderRadius.all(Radius.circular(8)),
-    ),
+  Widget _label(String teks) => Padding(
+    padding: const EdgeInsets.only(bottom: 10),
+    child: Text(teks, style: GayaBerbagi.isi(bobot: FontWeight.w600)),
   );
+
+  InputDecoration _dekorasi(String kolom) {
+    const radius = BorderRadius.all(Radius.circular(AppSpacing.radiusMd));
+    const batas = OutlineInputBorder(
+      borderRadius: radius,
+      borderSide: BorderSide(color: AppColors.border),
+    );
+    return InputDecoration(
+      constraints: const BoxConstraints(minHeight: 42),
+      filled: true,
+      fillColor: AppColors.canvas,
+      isDense: true,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
+      errorText: _kesalahanKolom[kolom],
+      errorMaxLines: 3,
+      helperStyle: GayaBerbagi.isi(ukuran: 11, warna: AppColors.textSecondary),
+      hintStyle: GayaBerbagi.isi(warna: AppColors.textSecondary),
+      border: batas,
+      enabledBorder: batas,
+      disabledBorder: batas,
+      focusedBorder: const OutlineInputBorder(
+        borderRadius: radius,
+        borderSide: BorderSide(color: AppColors.teal, width: 1.5),
+      ),
+    );
+  }
 
   Widget _dropdown({
     required String kolom,
@@ -282,27 +351,55 @@ class _FormPenawaranState extends State<FormPenawaran> {
     required int? id,
     required String jikaKosong,
     required ValueChanged<int?> onChanged,
-  }) => DropdownButtonFormField<int>(
-    key: ValueKey(kolom),
-    initialValue: pilihan.any((item) => item.id == id) ? id : null,
-    isExpanded: true,
-    decoration: _dekorasi(label, kolom).copyWith(
-      helperText: pilihan.isEmpty ? jikaKosong : null,
-      helperMaxLines: 3,
+  }) => Semantics(
+    label: label,
+    child: DropdownButtonFormField<int>(
+      key: ValueKey(kolom),
+      initialValue: pilihan.any((item) => item.id == id) ? id : null,
+      isExpanded: true,
+      style: GayaBerbagi.isi(),
+      dropdownColor: AppColors.surface,
+      icon: const Icon(
+        Icons.keyboard_arrow_down,
+        size: 16,
+        color: AppColors.textSecondary,
+      ),
+      decoration: _dekorasi(kolom).copyWith(
+        helperText: pilihan.isEmpty ? jikaKosong : null,
+        helperMaxLines: 3,
+      ),
+      hint: Text(
+        'Pilih ${label.toLowerCase()}',
+        style: GayaBerbagi.isi(warna: AppColors.textSecondary),
+      ),
+      onChanged: _menyimpan || pilihan.isEmpty
+          ? null
+          : (nilai) => setState(() {
+              onChanged(nilai);
+              _kesalahanKolom.remove(kolom);
+            }),
+      validator: (nilai) => nilai == null ? '$label wajib dipilih.' : null,
+      items: [
+        for (final item in pilihan)
+          DropdownMenuItem(
+            value: item.id,
+            child: Text(_labelPilihan(item), overflow: TextOverflow.ellipsis),
+          ),
+      ],
     ),
-    onChanged: _menyimpan || pilihan.isEmpty
-        ? null
-        : (nilai) => setState(() {
-            onChanged(nilai);
-            _kesalahanKolom.remove(kolom);
-          }),
-    validator: (nilai) => nilai == null ? '$label wajib dipilih.' : null,
-    items: [
-      for (final item in pilihan)
-        DropdownMenuItem(
-          value: item.id,
-          child: Text(item.nama, overflow: TextOverflow.ellipsis),
-        ),
-    ],
   );
+
+  String _labelPilihan(PilihanPenawaran item) {
+    if (item.koordinat case final titik?) {
+      return '${item.nama} (${titik.lintang.toStringAsFixed(3)}, ${titik.bujur.toStringAsFixed(3)})';
+    }
+    final keterangan = [
+      if (item.kategori case final kategori?)
+        FoodCategory.fromApiCode(kategori).label,
+      if (item.kedaluwarsa case final tanggal?) GayaBerbagi.batas(tanggal),
+    ];
+    return keterangan.isEmpty
+        ? item.nama
+        : '${item.nama} (${keterangan.join(' • ')})';
+  }
 }

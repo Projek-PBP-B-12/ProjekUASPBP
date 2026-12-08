@@ -1,26 +1,107 @@
 import 'package:flutter/material.dart';
 
 import '../models/penawaran.dart';
+import '../theme/app_colors.dart';
+import '../theme/app_spacing.dart';
+import '../theme/app_theme.dart';
+import 'editorial_card.dart';
 
 abstract final class GayaBerbagi {
-  static const kanvas = Color(0xFFE6ECD9);
-  static const utama = Color(0xFF176D70);
-  static const teks = Color(0xFF20302B);
-  static const sekunder = Color(0xFF52635D);
-  static const garis = Color(0xFFD7DED5);
+  static const kanvas = AppColors.canvas;
+  static const utama = AppColors.teal;
+  static const teks = AppColors.textPrimary;
+  static const sekunder = AppColors.textSecondary;
+  static const garis = AppColors.border;
 
-  static TextStyle judul(double ukuran) => TextStyle(
-    fontFamily: 'serif',
-    fontSize: ukuran,
-    height: 1.2,
-    color: teks,
+  static Image ikon(String nama, double ukuran) => Image.asset(
+    'assets/papan_berbagi/$nama.png',
+    width: ukuran,
+    height: ukuran,
+    excludeFromSemantics: true,
   );
+
+  static TextStyle judul(double ukuran) =>
+      AppTheme.editorialStyle(fontSize: ukuran, fontWeight: FontWeight.w600);
+
+  static TextStyle isi({
+    double ukuran = 12,
+    Color warna = teks,
+    FontWeight bobot = FontWeight.w400,
+  }) => AppTheme.bodyStyle(fontSize: ukuran, color: warna, fontWeight: bobot);
 
   static final tombol = FilledButton.styleFrom(
     backgroundColor: utama,
-    foregroundColor: Colors.white,
-    minimumSize: const Size(80, 48),
+    foregroundColor: AppColors.surface,
+    minimumSize: const Size(0, 48),
+    visualDensity: VisualDensity.standard,
     shape: const StadiumBorder(),
+    textStyle: isi(ukuran: 13, bobot: FontWeight.w600),
+  );
+
+  static final tombolKecil = tombol.copyWith(
+    minimumSize: const WidgetStatePropertyAll(Size(0, 25)),
+    padding: const WidgetStatePropertyAll(
+      EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+    ),
+    textStyle: WidgetStatePropertyAll(
+      isi(
+        ukuran: 11,
+        bobot: FontWeight.w600,
+      ).copyWith(height: 13 / 11, letterSpacing: 0),
+    ),
+    visualDensity: VisualDensity.standard,
+    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+  );
+
+  static ButtonStyle tombolGaris({
+    double tinggi = 46,
+    Color warna = teks,
+    double ukuranTeks = 13,
+    EdgeInsetsGeometry padding = const EdgeInsets.symmetric(horizontal: 12),
+  }) => OutlinedButton.styleFrom(
+    foregroundColor: warna,
+    backgroundColor: AppColors.surface,
+    minimumSize: Size(0, tinggi),
+    padding: padding,
+    side: const BorderSide(color: garis),
+    shape: const StadiumBorder(),
+    textStyle: isi(
+      ukuran: ukuranTeks,
+      bobot: FontWeight.w600,
+    ).copyWith(height: 1.2, letterSpacing: 0),
+    visualDensity: VisualDensity.standard,
+    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+  );
+
+  static PreferredSizeWidget appBar(
+    BuildContext context,
+    String judulHalaman, {
+    required bool bisaKembali,
+  }) => PreferredSize(
+    preferredSize: const Size.fromHeight(52),
+    child: Align(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 560),
+        child: AppBar(
+          title: Text(judulHalaman),
+          titleTextStyle: judul(22),
+          centerTitle: false,
+          backgroundColor: kanvas,
+          surfaceTintColor: Colors.transparent,
+          scrolledUnderElevation: 0,
+          foregroundColor: teks,
+          toolbarHeight: 52,
+          leadingWidth: 44,
+          titleSpacing: 0,
+          automaticallyImplyLeading: false,
+          leading: IconButton(
+            tooltip: 'Kembali',
+            icon: const Icon(Icons.chevron_left, size: 24),
+            onPressed: bisaKembali ? () => Navigator.maybePop(context) : null,
+          ),
+        ),
+      ),
+    ),
   );
 
   static String tanggal(DateTime nilai) {
@@ -40,6 +121,133 @@ abstract final class GayaBerbagi {
     ];
     return '${nilai.day} ${bulan[nilai.month - 1]} ${nilai.year}';
   }
+
+  static String batas(DateTime nilai) {
+    final jakarta = DateTime.now().toUtc().add(const Duration(hours: 7));
+    final hariIni = DateTime.utc(jakarta.year, jakarta.month, jakarta.day);
+    final tanggalBatas = DateTime.utc(nilai.year, nilai.month, nilai.day);
+    return switch (tanggalBatas.difference(hariIni).inDays) {
+      0 => 'Hari ini',
+      1 => 'Besok',
+      _ => tanggal(nilai),
+    };
+  }
+
+  static String? jarak(double? km) {
+    if (km == null) return null;
+    return km >= 1
+        ? "${km.toStringAsFixed(1).replaceFirst('.', ',')} km"
+        : '${(km * 1000).round()} m';
+  }
+}
+
+class FotoPenawaran extends StatelessWidget {
+  const FotoPenawaran({super.key, required this.penawaran});
+
+  final Penawaran penawaran;
+
+  @override
+  Widget build(BuildContext context) {
+    final foto = penawaran.pin?.foto;
+    final jarak = GayaBerbagi.jarak(penawaran.pin?.jarakKm);
+    final kategori = penawaran.pin?.kategori;
+    final roti = switch (kategori?.trim().toLowerCase()) {
+      'grain' || 'roti' || 'roti & serealia' || 'biji & roti' => true,
+      _ => false,
+    };
+    final placeholder = ColoredBox(
+      color: AppColors.olive,
+      child: Align(
+        alignment: Alignment(0, 0.61),
+        child: roti
+            ? GayaBerbagi.ikon('bread', 44)
+            : const Icon(
+                Icons.restaurant_outlined,
+                size: 38,
+                color: AppColors.teal,
+              ),
+      ),
+    );
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(AppSpacing.radiusLg),
+      child: SizedBox(
+        height: 146,
+        width: double.infinity,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            if (foto == null)
+              placeholder
+            else
+              Image.network(
+                foto.toString(),
+                fit: BoxFit.cover,
+                semanticLabel: 'Foto ${penawaran.namaMakanan}',
+                errorBuilder: (_, _, _) => placeholder,
+                frameBuilder: (context, image, frame, synchronous) =>
+                    !synchronous && frame == null ? placeholder : image,
+              ),
+            Positioned(
+              bottom: 14,
+              left: 14,
+              right: 14,
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: kategori != null
+                          ? _LabelPenawaran(
+                              label: kategori,
+                              warna: AppColors.surface,
+                              teks: AppColors.textPrimary,
+                            )
+                          : const SizedBox.shrink(),
+                    ),
+                  ),
+                  if (jarak != null)
+                    _LabelPenawaran(
+                      label: jarak,
+                      warna: AppColors.teal,
+                      teks: AppColors.surface,
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _LabelPenawaran extends StatelessWidget {
+  const _LabelPenawaran({
+    required this.label,
+    required this.warna,
+    required this.teks,
+  });
+
+  final String label;
+  final Color warna;
+  final Color teks;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      color: warna,
+      borderRadius: BorderRadius.circular(999),
+    ),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      child: Text(
+        label,
+        overflow: TextOverflow.ellipsis,
+        maxLines: 1,
+        style: GayaBerbagi.isi(ukuran: 11, warna: teks, bobot: FontWeight.w600),
+      ),
+    ),
+  );
 }
 
 class PenawaranCard extends StatelessWidget {
@@ -48,145 +256,104 @@ class PenawaranCard extends StatelessWidget {
     required this.penawaran,
     required this.onOpen,
     this.milikSendiri = false,
+    this.onTandai,
+    this.onEdit,
+    this.onHapus,
   });
 
   final Penawaran penawaran;
-  final VoidCallback onOpen;
+  final VoidCallback? onOpen;
   final bool milikSendiri;
+  final VoidCallback? onTandai;
+  final VoidCallback? onEdit;
+  final VoidCallback? onHapus;
 
   @override
   Widget build(BuildContext context) {
-    final pin = penawaran.pin;
-    final foto = pin?.foto;
-    final jarak = pin?.jarakKm;
-    final jarakLabel = jarak == null
-        ? null
-        : jarak >= 1
-        ? '${jarak.toStringAsFixed(1).replaceFirst('.', ',')} km'
-        : '${(jarak * 1000).round()} m';
-    const placeholder = ColoredBox(
-      color: Color(0xFFF2F5EB),
-      child: Center(
-        child: Icon(
-          Icons.restaurant_outlined,
-          size: 36,
-          color: GayaBerbagi.utama,
-        ),
-      ),
-    );
-
-    return Card(
-      margin: EdgeInsets.zero,
-      color: Colors.white,
-      elevation: 0,
-      clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+    final jarak = GayaBerbagi.jarak(penawaran.pin?.jarakKm);
+    return EditorialCard(
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      radius: 18,
+      highlighted: milikSendiri,
+      showShadow: false,
+      onTap: onOpen,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (milikSendiri)
-            const ColoredBox(
-              color: Color(0xFFE1F1EF),
-              child: SizedBox(
-                width: double.infinity,
-                child: Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                  child: Text(
-                    'Penawaran Saya',
-                    style: TextStyle(color: GayaBerbagi.utama),
-                  ),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Text(
+                  penawaran.namaMakanan,
+                  style: GayaBerbagi.judul(15),
                 ),
               ),
-            ),
-          AspectRatio(
-            aspectRatio: 342 / 144,
-            child: foto == null
-                ? placeholder
-                : Image.network(
-                    foto.toString(),
-                    fit: BoxFit.cover,
-                    errorBuilder: (context, error, stackTrace) => placeholder,
-                    frameBuilder: (context, image, frame, synchronous) =>
-                        synchronous || frame != null ? image : placeholder,
-                  ),
-          ),
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 6,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    if (pin?.kategori case final kategori?)
-                      DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: GayaBerbagi.kanvas,
-                          borderRadius: BorderRadius.circular(30),
-                        ),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 5,
-                          ),
-                          child: Text(
-                            kategori,
-                            style: const TextStyle(color: GayaBerbagi.utama),
-                          ),
-                        ),
-                      ),
-                    Text(
-                      'Hingga ${GayaBerbagi.tanggal(penawaran.kedaluwarsa)}',
-                      style: const TextStyle(
-                        color: GayaBerbagi.utama,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Text(penawaran.namaMakanan, style: GayaBerbagi.judul(22)),
-                const SizedBox(height: 10),
-                Text(
-                  penawaran.petunjuk,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: GayaBerbagi.sekunder,
-                    height: 1.5,
-                  ),
-                ),
-                const SizedBox(height: 14),
-                Row(
-                  children: [
-                    const Icon(
-                      Icons.location_on_outlined,
-                      color: GayaBerbagi.utama,
-                      size: 18,
-                    ),
-                    const SizedBox(width: 4),
-                    Expanded(
-                      child: Text(
-                        jarakLabel == null
-                            ? penawaran.area
-                            : '${penawaran.area} · $jarakLabel',
-                        style: const TextStyle(color: GayaBerbagi.sekunder),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    FilledButton(
-                      onPressed: onOpen,
-                      style: GayaBerbagi.tombol,
-                      child: Text(milikSendiri ? 'Kelola' : 'Klaim'),
-                    ),
-                  ],
+              if (milikSendiri || jarak != null) ...[
+                const SizedBox(width: 8),
+                _LabelPenawaran(
+                  label: milikSendiri ? 'Penawaran Saya' : jarak!,
+                  warna: milikSendiri ? AppColors.lime : AppColors.tealTint,
+                  teks: milikSendiri ? AppColors.textPrimary : AppColors.teal,
                 ),
               ],
-            ),
+            ],
           ),
+          const SizedBox(height: 7),
+          Row(
+            children: [
+              GayaBerbagi.ikon('clock', 14),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  '${GayaBerbagi.batas(penawaran.kedaluwarsa)} • ${penawaran.area}',
+                  style: GayaBerbagi.isi(warna: AppColors.textSecondary),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          if (milikSendiri)
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                if (penawaran.aktif) ...[
+                  FilledButton(
+                    onPressed: onTandai,
+                    style: GayaBerbagi.tombolKecil,
+                    child: const Text('Tandai Diambil'),
+                  ),
+                  OutlinedButton(
+                    onPressed: onEdit,
+                    style: GayaBerbagi.tombolGaris(
+                      tinggi: 27,
+                      ukuranTeks: 11,
+                      padding: const EdgeInsets.symmetric(horizontal: 13),
+                    ),
+                    child: const Text('Edit'),
+                  ),
+                ],
+                FilledButton(
+                  onPressed: onHapus,
+                  style: GayaBerbagi.tombolKecil.copyWith(
+                    backgroundColor: const WidgetStatePropertyAll(
+                      AppColors.dangerBg,
+                    ),
+                    foregroundColor: const WidgetStatePropertyAll(
+                      AppColors.dangerFg,
+                    ),
+                  ),
+                  child: const Text('Hapus'),
+                ),
+              ],
+            )
+          else
+            FilledButton(
+              onPressed: onOpen,
+              style: GayaBerbagi.tombolKecil,
+              child: const Text('Lihat Detail'),
+            ),
         ],
       ),
     );
@@ -200,25 +367,24 @@ class PesanBerbagi extends StatelessWidget {
   final VoidCallback? onRetry;
 
   @override
-  Widget build(BuildContext context) => Card(
-    color: Colors.white,
-    elevation: 0,
-    child: Padding(
-      padding: const EdgeInsets.all(20),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            pesan,
-            textAlign: TextAlign.center,
-            style: const TextStyle(color: GayaBerbagi.teks),
+  Widget build(BuildContext context) => EditorialCard(
+    showShadow: false,
+    child: Column(
+      children: [
+        Text(pesan, textAlign: TextAlign.center, style: GayaBerbagi.isi()),
+        if (onRetry != null) ...[
+          const SizedBox(height: 12),
+          OutlinedButton(
+            onPressed: onRetry,
+            style: GayaBerbagi.tombolGaris(
+              tinggi: 34,
+              warna: AppColors.teal,
+              ukuranTeks: 11,
+            ),
+            child: const Text('Coba lagi'),
           ),
-          if (onRetry != null) ...[
-            const SizedBox(height: 12),
-            OutlinedButton(onPressed: onRetry, child: const Text('Coba lagi')),
-          ],
         ],
-      ),
+      ],
     ),
   );
 }

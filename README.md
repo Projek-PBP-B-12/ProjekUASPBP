@@ -66,6 +66,8 @@ Modul `SharedPost` merepresentasikan penawaran makanan di papan berbagi. Entitas
 - **Update**: Mengedit deskripsi pengambilan atau lokasi pada penawaran aktif, serta menandai penawaran sudah selesai/diambil (`complete`).
 - **Delete**: Membatalkan/menghapus penawaran aktif (mengembalikan status `FoodItem` menjadi `STORED`).
 
+Di aplikasi Flutter, **Klaim** membuka detail penawaran. Tombol **Hubungi donor** memuat WhatsApp dan ID LINE dari API agar pencari makanan dapat menyalin kontak yang tersedia. Konfirmasi **Tandai sudah diambil** langsung memperbarui status di detail, lalu memulihkannya jika permintaan gagal.
+
 ### 4. Location
 
 **Penanggung jawab modul**: Anindya Raihani Hassan

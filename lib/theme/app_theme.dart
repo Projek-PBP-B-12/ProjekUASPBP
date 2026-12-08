@@ -1,86 +1,41 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 import 'app_colors.dart';
 import 'app_spacing.dart';
 
-/// Material 3 theme configuration for TitikLapar using Lora & Inter typography
-/// with safe fallback when `GoogleFonts.config.allowRuntimeFetching` is false.
+/// Tema TitikLapar dengan Lora dan Inter yang dibundel bersama aplikasi.
 abstract final class AppTheme {
-  static bool get _useGoogleFonts => GoogleFonts.config.allowRuntimeFetching;
-
-  /// Editorial serif style (`Lora` when runtime font fetching is allowed,
-  /// crisp serif fallback otherwise so tests never crash).
   static TextStyle editorialStyle({
     double? fontSize,
     FontWeight? fontWeight,
     Color? color,
     double? height,
     double? letterSpacing,
-  }) {
-    final base = TextStyle(
-      fontFamily: 'Georgia',
-      fontFamilyFallback: const <String>['Lora', 'serif'],
-      fontSize: fontSize,
-      fontWeight: fontWeight,
-      color: color ?? AppColors.textPrimary,
-      height: height,
-      letterSpacing: letterSpacing,
-    );
+  }) => TextStyle(
+    fontFamily: 'Lora',
+    fontFamilyFallback: const ['Georgia', 'serif'],
+    fontSize: fontSize,
+    fontWeight: fontWeight,
+    color: color ?? AppColors.textPrimary,
+    height: height,
+    letterSpacing: letterSpacing,
+  );
 
-    if (!_useGoogleFonts) {
-      return base;
-    }
-
-    try {
-      return GoogleFonts.lora(
-        textStyle: base,
-        fontSize: fontSize,
-        fontWeight: fontWeight,
-        color: color ?? AppColors.textPrimary,
-        height: height,
-        letterSpacing: letterSpacing,
-      );
-    } catch (_) {
-      return base;
-    }
-  }
-
-  /// UI sans-serif style (`Inter` when runtime font fetching is allowed,
-  /// crisp sans fallback otherwise).
   static TextStyle bodyStyle({
     double? fontSize,
     FontWeight? fontWeight,
     Color? color,
     double? height,
     double? letterSpacing,
-  }) {
-    final base = TextStyle(
-      fontFamilyFallback: const <String>['Inter', 'sans-serif'],
-      fontSize: fontSize,
-      fontWeight: fontWeight,
-      color: color ?? AppColors.textPrimary,
-      height: height,
-      letterSpacing: letterSpacing,
-    );
-
-    if (!_useGoogleFonts) {
-      return base;
-    }
-
-    try {
-      return GoogleFonts.inter(
-        textStyle: base,
-        fontSize: fontSize,
-        fontWeight: fontWeight,
-        color: color ?? AppColors.textPrimary,
-        height: height,
-        letterSpacing: letterSpacing,
-      );
-    } catch (_) {
-      return base;
-    }
-  }
+  }) => TextStyle(
+    fontFamily: 'Inter',
+    fontFamilyFallback: const ['sans-serif'],
+    fontSize: fontSize,
+    fontWeight: fontWeight,
+    color: color ?? AppColors.textPrimary,
+    height: height,
+    letterSpacing: letterSpacing,
+  );
 
   static TextTheme get textTheme => TextTheme(
         displayLarge: editorialStyle(

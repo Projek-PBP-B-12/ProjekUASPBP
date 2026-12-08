@@ -14,9 +14,10 @@ import '../widgets/main_app_bar.dart';
 import '../widgets/section_header.dart';
 import '../widgets/status_badge.dart';
 
-/// Halaman untuk mengelola daftar lokasi pengambilan makanan dan titik bawaan peta.
 class LokasiTersimpan extends StatefulWidget {
-  const LokasiTersimpan({super.key});
+  const LokasiTersimpan({super.key, this.tampilkanDrawer = true});
+
+  final bool tampilkanDrawer;
 
   @override
   State<LokasiTersimpan> createState() => _LokasiTersimpanState();
@@ -136,7 +137,7 @@ class _LokasiTersimpanState extends State<LokasiTersimpan> {
     return Scaffold(
       backgroundColor: AppColors.canvas,
       appBar: const MainAppBar(title: 'Lokasi Tersimpan'),
-      drawer: LeftDrawer(),
+      drawer: widget.tampilkanDrawer ? LeftDrawer() : null,
       body: SafeArea(
         top: false,
         child: RefreshIndicator(

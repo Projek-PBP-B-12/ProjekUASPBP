@@ -1,20 +1,34 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:projekuaspbp/models/penawaran.dart';
+import 'package:projekuaspbp/screens/beranda.dart';
+import 'package:projekuaspbp/screens/lokasi_tersimpan.dart';
+import 'package:projekuaspbp/screens/makananku/makananku.dart';
 import 'package:projekuaspbp/screens/papan_berbagi.dart';
+import 'package:projekuaspbp/screens/peta_berbagi.dart';
 import 'package:projekuaspbp/services/shared_post_api.dart';
+import 'package:projekuaspbp/widgets/penawaran_card.dart';
+
+final _tanggalKedaluwarsa = DateTime.now()
+    .toUtc()
+    .add(const Duration(days: 3, hours: 7))
+    .toIso8601String()
+    .split('T')
+    .first;
 
 Map<String, Object> penawaran(int id, String nama, String petunjuk) => {
   'id': id,
   'food_name': nama,
   'area_name': 'Beji',
   'description': petunjuk,
-  'expiration_date': '2026-12-09',
+  'expiration_date': _tanggalKedaluwarsa,
   'is_active': true,
 };
 
@@ -25,6 +39,24 @@ http.Response jsonResponse(Object isi, [int status = 200]) => http.Response(
 );
 
 void main() {
+  test('tautan WhatsApp hanya dibuat untuk nomor internasional yang valid', () {
+    const kontak = KontakDonor(namaPengguna: 'donor', whatsapp: '628123456789');
+    expect(kontak.tautanWhatsApp, Uri.https('wa.me', '/628123456789'));
+
+    for (final nomor in [
+      null,
+      '',
+      '08123456789',
+      '+628123456789',
+      '628/123456',
+    ]) {
+      expect(
+        KontakDonor(namaPengguna: 'donor', whatsapp: nomor).tautanWhatsApp,
+        isNull,
+      );
+    }
+  });
+
   test(
     'radius dan Terdekat memperhitungkan penawaran dari seluruh halaman',
     () async {
@@ -119,7 +151,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Radius 2 km'), findsOneWidget);
       expect(find.text('Terdekat'), findsOneWidget);
-      expect(find.text('2 penawaran aktif'), findsOneWidget);
+      expect(find.text('Semua Penawaran (2)'), findsOneWidget);
       expect(find.text('Sup jauh'), findsNothing);
       expect(
         tester.getTopLeft(find.text('Roti dekat')).dy,
@@ -143,7 +175,7 @@ void main() {
         find.widgetWithText(PopupMenuItem<RadiusPenawaran>, 'Semua area'),
       );
       await tester.pumpAndSettle();
-      expect(find.text('3 penawaran aktif'), findsOneWidget);
+      expect(find.text('Semua Penawaran (3)'), findsOneWidget);
       expect(find.text('Sup jauh'), findsOneWidget);
     },
   );
@@ -268,7 +300,7 @@ void main() {
       expect(permintaan.last, {'page': '1', 'category': 'VEGETABLE'});
       expect(find.text('Bayam tetangga'), findsOneWidget);
 
-      await tester.tap(find.widgetWithText(Tab, 'Penawaran Saya'));
+      await tester.tap(find.byKey(const ValueKey('tab-penawaran-1')));
       await tester.pumpAndSettle();
       expect(permintaan.last, {
         'page': '1',
@@ -293,7 +325,7 @@ void main() {
       ]);
       expect(find.text('Kangkung saya'), findsOneWidget);
 
-      final semuaPenawaran = find.widgetWithText(Tab, 'Semua Penawaran');
+      final semuaPenawaran = find.byKey(const ValueKey('tab-penawaran-0'));
       await tester.ensureVisible(semuaPenawaran);
       await tester.pumpAndSettle();
       await tester.tap(semuaPenawaran.hitTestable());
@@ -304,11 +336,135 @@ void main() {
     },
   );
 
-  testWidgets('publikasi memvalidasi masukan dan memuat ulang papan', (
+  testWidgets('kategori bisa diseret dengan mouse pada layar sempit', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 720);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+
+    final api = SharedPostApi(
+      client: MockClient(
+        (request) async => jsonResponse(
+          request.url.path == '/api/locations/pins/'
+              ? []
+              : {'count': 0, 'next': null, 'results': []},
+        ),
+      ),
+    );
+    await tester.pumpWidget(MaterialApp(home: PapanBerbagi(api: api)));
+    await tester.pumpAndSettle();
+
+    final kategori = find.byKey(const ValueKey('kategori-penawaran'));
+    final scroll = tester.state<ScrollableState>(
+      find.descendant(of: kategori, matching: find.byType(Scrollable)),
+    );
+    expect(scroll.position.pixels, 0);
+    await tester.drag(
+      kategori,
+      const Offset(-180, 0),
+      kind: PointerDeviceKind.mouse,
+    );
+    await tester.pumpAndSettle();
+    expect(scroll.position.pixels, greaterThan(0));
+  });
+
+  testWidgets('ukuran tombol Papan Berbagi mengikuti frame Figma 390', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+
+    final api = SharedPostApi(
+      client: MockClient(
+        (request) async => jsonResponse(
+          request.url.path == '/api/locations/pins/'
+              ? []
+              : {
+                  'count': 2,
+                  'next': '/api/posts/?page=2',
+                  'results': [penawaran(1, 'Roti', 'Ambil di lobi.')],
+                },
+        ),
+      ),
+    );
+    await tester.pumpWidget(MaterialApp(home: PapanBerbagi(api: api)));
+    await tester.pumpAndSettle();
+
+    expect(
+      {
+        'Tawarkan': tester
+            .getSize(find.widgetWithText(FilledButton, '+ Tawarkan'))
+            .height,
+        'Lihat Detail': tester
+            .getSize(find.widgetWithText(FilledButton, 'Lihat Detail'))
+            .height,
+        'Kategori aktif': tester
+            .getSize(find.widgetWithText(ChoiceChip, 'Semua'))
+            .height,
+        'Kategori biasa': tester
+            .getSize(find.widgetWithText(ChoiceChip, 'Buah'))
+            .height,
+        'Semua Penawaran': tester.getSize(
+          find.byKey(const ValueKey('tab-penawaran-0')),
+        ),
+        'Penawaran Saya': tester.getSize(
+          find.byKey(const ValueKey('tab-penawaran-1')),
+        ),
+        'Paginasi': tester.getSize(
+          find.widgetWithText(OutlinedButton, 'Lihat lebih banyak penawaran'),
+        ),
+      },
+      {
+        'Tawarkan': 25.0,
+        'Lihat Detail': 25.0,
+        'Kategori aktif': 27.0,
+        'Kategori biasa': 29.0,
+        'Semua Penawaran': const Size(171, 32),
+        'Penawaran Saya': const Size(171, 32),
+        'Paginasi': const Size(350, 34),
+      },
+    );
+  });
+
+  for (final (label, tujuan) in [
+    ('Beranda', Beranda),
+    ('Makananku', MakanankuScreen),
+    ('Peta Berbagi', PetaBerbagi),
+  ]) {
+    testWidgets('sidebar membuka $label', (tester) async {
+      final api = SharedPostApi(
+        client: MockClient(
+          (request) async => jsonResponse(
+            request.url.path == '/api/locations/pins/'
+                ? []
+                : {'count': 0, 'next': null, 'results': []},
+          ),
+        ),
+      );
+      await tester.pumpWidget(MaterialApp(home: PapanBerbagi(api: api)));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(NavigationBar), findsNothing);
+      await tester.tap(find.byType(DrawerButton));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ListTile, label));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(tujuan), findsOneWidget);
+      expect(find.byType(PapanBerbagi), findsNothing);
+    });
+  }
+
+  testWidgets('form bisa dicoba ulang lalu memvalidasi dan menerbitkan', (
     tester,
   ) async {
     var sudahTerbit = false;
     var publikasi = 0;
+    var permintaanMakanan = 0;
     final api = SharedPostApi(
       readToken: () => 'token-pemilik',
       client: MockClient((request) async {
@@ -324,12 +480,15 @@ void main() {
               ],
             });
           case ('GET', '/api/foods/'):
+            if (++permintaanMakanan == 1) return jsonResponse({}, 503);
             return jsonResponse({
               'next': null,
               'results': [
                 {
                   'id': 4,
                   'name': 'Sup sayur',
+                  'category': 'VEGETABLE',
+                  'expiration_date': _tanggalKedaluwarsa,
                   'status': 'STORED',
                   'is_expired': false,
                 },
@@ -351,7 +510,12 @@ void main() {
             return jsonResponse({
               'next': null,
               'results': [
-                {'id': 3, 'area_name': 'Beji'},
+                {
+                  'id': 3,
+                  'area_name': 'Beji',
+                  'latitude': '-6.36100',
+                  'longitude': '106.82100',
+                },
               ],
             });
           case ('GET', '/api/locations/pins/'):
@@ -378,35 +542,61 @@ void main() {
 
     await tester.pumpWidget(MaterialApp(home: PapanBerbagi(api: api)));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Buat Penawaran'));
+    await tester.tap(find.text('+ Tawarkan'));
     await tester.pumpAndSettle();
+    expect(find.text('Buat penawaran'), findsNothing);
+    await tester.tap(find.text('Coba lagi'));
+    await tester.pumpAndSettle();
+    expect(permintaanMakanan, 2);
 
-    final tombol = find.text('Terbitkan penawaran');
-    await tester.ensureVisible(tombol);
-    await tester.tap(tombol);
+    Future<void> geserKe(Finder target, {double delta = 160}) async {
+      await tester.scrollUntilVisible(
+        target,
+        delta,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+    }
+
+    final tombol = find.text('Buat penawaran');
+    await geserKe(tombol);
+    await tester.tap(tombol.hitTestable());
     await tester.pumpAndSettle();
     expect(find.text('Masukkan minimal 10 karakter.'), findsOneWidget);
     expect(publikasi, 0);
 
     final makanan = find.byKey(const ValueKey('food_item'));
-    await tester.ensureVisible(makanan);
-    await tester.tap(makanan);
+    await geserKe(makanan, delta: -160);
+    await tester.tap(makanan.hitTestable());
     await tester.pumpAndSettle();
     expect(find.text('Nasi lama'), findsNothing);
     expect(find.text('Nasi ditawarkan'), findsNothing);
-    await tester.tap(find.text('Sup sayur').last);
+    await tester.tap(find.textContaining('Sup sayur (Sayuran •').last);
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byKey(const ValueKey('location')));
+    final lokasi = find.byKey(const ValueKey('location'));
+    await tester.ensureVisible(lokasi);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Beji').last);
+    await tester.tap(lokasi.hitTestable());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Beji (-6.361, 106.821)').last);
     await tester.pumpAndSettle();
     await tester.enterText(
       find.byType(TextFormField),
       '  Ambil di lobi depan.  ',
     );
-    await tester.ensureVisible(tombol);
-    await tester.tap(tombol);
+    final kelolaLokasi = find.text('+ Tambah / Kelola Lokasi Tersimpan');
+    await tester.ensureVisible(kelolaLokasi);
+    await tester.pumpAndSettle();
+    await tester.tap(kelolaLokasi.hitTestable());
+    await tester.pumpAndSettle();
+    expect(find.byType(LokasiTersimpan), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(permintaanMakanan, 3);
+
+    await geserKe(tombol);
+    await tester.tap(tombol.hitTestable());
     await tester.pumpAndSettle();
 
     expect(publikasi, 1);
@@ -414,7 +604,7 @@ void main() {
     expect(find.text('Sup sayur'), findsOneWidget);
   });
 
-  testWidgets('pemilik mengedit lokasi lalu menandai penawaran sudah diambil', (
+  testWidgets('pemilik melihat status sementara dan dipulihkan jika gagal', (
     tester,
   ) async {
     tester.view.devicePixelRatio = 1;
@@ -425,6 +615,8 @@ void main() {
     var lokasiId = 3;
     var petunjuk = 'Ambil di lobi lama.';
     var aktif = true;
+    final selesaiPertama = Completer<http.Response>();
+    var percobaanSelesai = 0;
     Map<String, Object> data(int id) => {
       ...penawaran(id, id == 8 ? 'Roti sendiri' : 'Roti tetangga', petunjuk),
       'owner': id == 8 ? 12 : 13,
@@ -460,6 +652,7 @@ void main() {
             petunjuk = 'Ambil dekat gerbang baru.';
             return jsonResponse(data(8));
           case ('POST', '/api/posts/8/complete/'):
+            if (++percobaanSelesai == 1) return selesaiPertama.future;
             aktif = false;
             return jsonResponse(data(8));
           case ('GET', '/api/locations/pins/'):
@@ -476,13 +669,11 @@ void main() {
       MaterialApp(home: PapanBerbagi(api: api, userId: 12)),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Kelola'), findsOneWidget);
-    expect(find.text('Klaim'), findsOneWidget);
-    await tester.ensureVisible(find.text('Kelola'));
-    await tester.tap(find.text('Kelola'));
-    await tester.pumpAndSettle();
+    expect(find.text('Roti sendiri'), findsOneWidget);
+    expect(find.text('Lihat Detail'), findsOneWidget);
 
     await tester.ensureVisible(find.text('Edit'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Edit'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('food_item')), findsNothing);
@@ -499,10 +690,33 @@ void main() {
     await tester.pumpAndSettle();
     expect(lokasiId, 7);
 
-    await tester.ensureVisible(find.text('Kelola'));
-    await tester.tap(find.text('Kelola'));
+    await tester.ensureVisible(find.text('Roti sendiri'));
+    await tester.tap(find.text('Roti sendiri'));
     await tester.pumpAndSettle();
+    expect(find.text('Hubungi donor'), findsNothing);
     await tester.ensureVisible(find.text('Tandai sudah diambil'));
+    await tester.tap(find.text('Tandai sudah diambil'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Tandai'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(percobaanSelesai, 1);
+    expect(aktif, isTrue);
+    expect(find.text('Penawaran ditutup'), findsOneWidget);
+    expect(
+      tester
+          .widget<FilledButton>(
+            find.widgetWithText(FilledButton, 'Tandai sudah diambil'),
+          )
+          .onPressed,
+      isNull,
+    );
+
+    selesaiPertama.complete(jsonResponse({'detail': 'Coba lagi nanti.'}, 409));
+    await tester.pumpAndSettle();
+    expect(find.text('Masih tersedia'), findsOneWidget);
+    expect(find.text('Coba lagi nanti.'), findsOneWidget);
+
     await tester.tap(find.text('Tandai sudah diambil'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Tandai'));
@@ -540,7 +754,89 @@ void main() {
     },
   );
 
-  testWidgets('daftar memakai token dan Klaim memuat detail terbaru', (
+  testWidgets('pemilik bisa membatalkan lalu mengonfirmasi hapus', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 900);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+
+    var dihapus = false;
+    final tawaran = {
+      ...penawaran(8, 'Roti sendiri', 'Ambil di lobi.'),
+      'owner': 12,
+    };
+    final api = SharedPostApi(
+      client: MockClient((request) async {
+        switch ((request.method, request.url.path)) {
+          case ('GET', '/api/posts/'):
+            return jsonResponse({
+              'count': dihapus ? 0 : 1,
+              'next': null,
+              'results': [if (!dihapus) tawaran],
+            });
+          case ('GET', '/api/locations/pins/'):
+            return jsonResponse([]);
+          case ('GET', '/api/posts/8/'):
+            return jsonResponse(tawaran);
+          case ('DELETE', '/api/posts/8/'):
+            expect(dihapus, isFalse);
+            dihapus = true;
+            return http.Response('', 204);
+          default:
+            throw StateError('${request.method} ${request.url}');
+        }
+      }),
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: const TextScaler.linear(1.4)),
+          child: child!,
+        ),
+        home: PapanBerbagi(api: api, userId: 12),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final hapus = find.text('Hapus');
+    await tester.scrollUntilVisible(
+      hapus,
+      240,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(hapus.hitTestable());
+    await tester.pumpAndSettle();
+    expect(find.text('Hapus penawaran'), findsOneWidget);
+    await tester.tap(find.text('Batal'));
+    await tester.pumpAndSettle();
+    expect(dihapus, isFalse);
+    expect(find.text('Roti sendiri'), findsOneWidget);
+
+    await tester.tap(hapus.hitTestable());
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.widgetWithText(FilledButton, 'Hapus'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(dihapus, isTrue);
+    expect(find.text('Penawaran dihapus.'), findsOneWidget);
+    expect(find.text('Roti sendiri'), findsNothing);
+    await tester.scrollUntilVisible(
+      find.text('Belum ada penawaran aktif.'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Belum ada penawaran aktif.'), findsOneWidget);
+  });
+
+  testWidgets('Lihat Detail dan kontak donor memakai sesi yang sama', (
     tester,
   ) async {
     tester.view.devicePixelRatio = 1;
@@ -548,6 +844,30 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     addTearDown(tester.view.resetPhysicalSize);
 
+    String? salinan;
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') {
+        salinan = (call.arguments as Map)['text'] as String;
+      }
+      return null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+    const pembukaTautan = MethodChannel('plugins.flutter.io/url_launcher');
+    final tautanDibuka = <String>[];
+    messenger.setMockMethodCallHandler(pembukaTautan, (call) async {
+      expect(call.method, 'launch');
+      final argumen = call.arguments as Map;
+      expect(argumen['useWebView'], isFalse);
+      tautanDibuka.add(argumen['url'] as String);
+      return tautanDibuka.length > 1;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(pembukaTautan, null));
+
+    final kontakPertama = Completer<http.Response>();
+    var jumlahPermintaanKontak = 0;
     final api = SharedPostApi(
       baseUrl: Uri.https('test.example'),
       readToken: () async => 'token-uji',
@@ -566,9 +886,19 @@ void main() {
               {'id': 8, 'category': 'Roti', 'distance_km': 0.35},
             ]);
           case '/api/posts/8/':
-            return jsonResponse(
-              penawaran(8, 'Roti gandum', 'Ambil di pos satpam.'),
-            );
+            return jsonResponse({
+              ...penawaran(8, 'Roti gandum', 'Ambil di pos satpam.'),
+              'owner': 21,
+              'location': 31,
+            });
+          case '/api/contacts/21/':
+            expect(request.method, 'GET');
+            if (++jumlahPermintaanKontak == 1) return kontakPertama.future;
+            return jsonResponse({
+              'username': 'donor-roti',
+              'whatsapp_number': '628123456789',
+              'line_id': 'donor.line',
+            });
           default:
             throw StateError('Request tak terduga: ${request.url}');
         }
@@ -577,19 +907,289 @@ void main() {
 
     await tester.pumpWidget(MaterialApp(home: PapanBerbagi(api: api)));
     await tester.pumpAndSettle();
-    expect(find.text('1 penawaran aktif'), findsOneWidget);
-    expect(find.text('Beji · 350 m'), findsOneWidget);
+    expect(find.text('Semua Penawaran (1)'), findsOneWidget);
+    expect(find.text('350 m'), findsOneWidget);
     expect(find.text('Roti gandum'), findsOneWidget);
 
-    final klaim = find.text('Klaim');
-    await tester.ensureVisible(klaim);
+    final lihatDetail = find.text('Lihat Detail');
+    await tester.ensureVisible(lihatDetail);
     await tester.pumpAndSettle();
-    await tester.tap(klaim.hitTestable());
+    await tester.tap(lihatDetail.hitTestable());
     await tester.pumpAndSettle();
     expect(find.text('Detail Penawaran'), findsOneWidget);
     expect(find.text('Ambil di pos satpam.'), findsOneWidget);
+    final ilustrasi = tester.widget<Image>(
+      find.descendant(
+        of: find.byType(FotoPenawaran),
+        matching: find.byType(Image),
+      ),
+    );
+    expect(ilustrasi.image, const AssetImage('assets/papan_berbagi/bread.png'));
+    expect(
+      tester
+          .widget<FilledButton>(
+            find.widgetWithText(FilledButton, 'Lihat lokasi di Peta'),
+          )
+          .onPressed,
+      isNull,
+    );
+    expect(jumlahPermintaanKontak, 0);
+
+    await tester.ensureVisible(find.text('Hubungi donor'));
+    await tester.tap(find.text('Hubungi donor'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+    expect(jumlahPermintaanKontak, 1);
+
+    kontakPertama.complete(jsonResponse({'detail': 'Not found.'}, 404));
+    await tester.pumpAndSettle();
+    expect(find.text('Kontak donor sudah tidak tersedia.'), findsOneWidget);
+    await tester.tap(find.text('Coba lagi'));
+    await tester.pumpAndSettle();
+    expect(jumlahPermintaanKontak, 2);
+    expect(find.text('@donor-roti • Roti gandum'), findsOneWidget);
+    expect(find.text('628123456789'), findsOneWidget);
+    expect(find.text('donor.line'), findsOneWidget);
+
+    final bukaWhatsApp = find.byTooltip('Buka WhatsApp');
+    await tester.ensureVisible(bukaWhatsApp);
+    await tester.pumpAndSettle();
+    await tester.tap(bukaWhatsApp);
+    await tester.pumpAndSettle();
+    expect(tautanDibuka, ['https://wa.me/628123456789']);
+    final gagalBuka = find.text(
+      'WhatsApp tidak bisa dibuka. Salin nomor untuk menghubungi donor.',
+    );
+    expect(gagalBuka, findsOneWidget);
+
+    await tester.tap(find.byTooltip('Salin WhatsApp'));
+    await tester.pumpAndSettle();
+    expect(salinan, '628123456789');
+    expect(find.text('WhatsApp disalin.'), findsOneWidget);
+    await tester.tap(bukaWhatsApp);
+    await tester.pumpAndSettle();
+    expect(tautanDibuka, List.filled(2, 'https://wa.me/628123456789'));
+    expect(gagalBuka, findsNothing);
+    await tester.tap(find.text('Tutup'));
+    await tester.pumpAndSettle();
+    expect(find.text('Detail Penawaran'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  for (final berhasil in [true, false]) {
+    testWidgets(
+      berhasil
+          ? 'detail menampilkan foto penawaran'
+          : 'detail tetap memakai placeholder saat foto gagal dimuat',
+      (tester) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = const Size(420, 950);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        addTearDown(tester.view.resetPhysicalSize);
+
+        final url = 'https://test.example/foto-$berhasil.png';
+        final sumber = NetworkImage(url);
+        final frame = Completer<ImageInfo>();
+        final cache = PaintingBinding.instance.imageCache;
+        cache.putIfAbsent(
+          sumber,
+          () => OneFrameImageStreamCompleter(frame.future),
+        );
+        addTearDown(() => cache.evict(sumber));
+
+        final tawaran = penawaran(8, 'Roti gandum', 'Ambil di lobi.');
+        final api = SharedPostApi(
+          client: MockClient((request) async {
+            return switch (request.url.path) {
+              '/api/posts/' => jsonResponse({
+                'count': 1,
+                'next': null,
+                'results': [tawaran],
+              }),
+              '/api/locations/pins/' => jsonResponse([
+                {'id': 8, 'photo_url': url},
+              ]),
+              '/api/posts/8/' => jsonResponse(tawaran),
+              _ => throw StateError('Request tak terduga: ${request.url}'),
+            };
+          }),
+        );
+
+        await tester.pumpWidget(MaterialApp(home: PapanBerbagi(api: api)));
+        await tester.pumpAndSettle();
+        final lihatDetail = find.text('Lihat Detail');
+        await tester.ensureVisible(lihatDetail);
+        await tester.pumpAndSettle();
+        await tester.tap(lihatDetail.hitTestable());
+        await tester.pumpAndSettle();
+
+        final foto = find.byType(FotoPenawaran);
+        final gambar = find.descendant(of: foto, matching: find.byType(Image));
+        final placeholder = find.descendant(
+          of: foto,
+          matching: find.byIcon(Icons.restaurant_outlined),
+        );
+        expect(find.text('Detail Penawaran'), findsOneWidget);
+        expect(tester.widget<Image>(gambar).image, sumber);
+        expect(placeholder, findsOneWidget);
+
+        if (berhasil) {
+          final piksel = await tester.runAsync(
+            () => createTestImage(width: 16, height: 9, cache: false),
+          );
+          frame.complete(ImageInfo(image: piksel!));
+          await tester.pumpAndSettle();
+          final gambarTerpasang = find.descendant(
+            of: foto,
+            matching: find.byType(RawImage),
+          );
+          expect(tester.widget<RawImage>(gambarTerpasang).image, isNotNull);
+          expect(placeholder, findsNothing);
+        } else {
+          frame.completeError(StateError('Foto gagal dimuat.'));
+          await tester.pumpAndSettle();
+          expect(placeholder, findsOneWidget);
+          expect(tester.takeException(), isNull);
+        }
+      },
+    );
+  }
+
+  testWidgets('Lihat lokasi meneruskan ID penawaran ke navigasi peta', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(420, 950);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+
+    final tawaran = {
+      ...penawaran(8, 'Roti gandum', 'Ambil di lobi.'),
+      'owner': 21,
+      'owner_username': 'rani_kos',
+      'location': 31,
+    };
+    final api = SharedPostApi(
+      client: MockClient((request) async {
+        return switch (request.url.path) {
+          '/api/posts/' => jsonResponse({
+            'count': 1,
+            'next': null,
+            'results': [tawaran],
+          }),
+          '/api/locations/pins/' => jsonResponse([]),
+          '/api/posts/8/' => jsonResponse(tawaran),
+          _ => throw StateError('Request tak terduga: ${request.url}'),
+        };
+      }),
+    );
+    final idUntukPeta = <String>[];
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PapanBerbagi(api: api, onOpenMapForOffer: idUntukPeta.add),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final lihatDetail = find.text('Lihat Detail');
+    await tester.ensureVisible(lihatDetail);
+    await tester.pumpAndSettle();
+    await tester.tap(lihatDetail.hitTestable());
+    await tester.pumpAndSettle();
+    expect(idUntukPeta, isEmpty);
+    expect(find.text('Diposting oleh @rani_kos • Aktif'), findsOneWidget);
+
+    final lihatLokasi = find.text('Lihat lokasi di Peta');
+    await tester.ensureVisible(lihatLokasi);
+    await tester.pumpAndSettle();
+    await tester.tap(lihatLokasi.hitTestable());
+    await tester.pumpAndSettle();
+    expect(idUntukPeta, ['8']);
+    expect(find.text('Detail Penawaran'), findsOneWidget);
+  });
+
+  for (final status in [404, 200]) {
+    testWidgets('detail $status menyegarkan daftar penawaran', (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(420, 950);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+
+      var jumlahPermintaanDaftar = 0;
+      var masihAktif = true;
+      final penawaranLama = {
+        ...penawaran(8, 'Roti gandum', 'Ambil di lobi.'),
+        'owner': 21,
+        'location': 31,
+      };
+      final api = SharedPostApi(
+        client: MockClient((request) async {
+          switch (request.url.path) {
+            case '/api/posts/':
+              jumlahPermintaanDaftar++;
+              final hasil = [
+                if (masihAktif) penawaranLama,
+                penawaran(9, 'Sup sayur', 'Ambil di pos satpam.'),
+              ];
+              return jsonResponse({
+                'count': hasil.length,
+                'next': null,
+                'results': hasil,
+              });
+            case '/api/locations/pins/':
+              return jsonResponse([]);
+            case '/api/posts/8/':
+              masihAktif = false;
+              return status == 404
+                  ? jsonResponse({'detail': 'Not found.'}, 404)
+                  : jsonResponse({...penawaranLama, 'is_active': false});
+            default:
+              throw StateError('Request tak terduga: ${request.url}');
+          }
+        }),
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: PapanBerbagi(
+            api: api,
+            userId: status == 200 ? 21 : null,
+            onOpenMapForOffer: (_) => fail('Penawaran sudah tidak tersedia.'),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Semua Penawaran (2)'), findsOneWidget);
+
+      final tombol = find
+          .text(status == 404 ? 'Lihat Detail' : 'Roti gandum')
+          .first;
+      await tester.ensureVisible(tombol);
+      await tester.pumpAndSettle();
+      await tester.tap(tombol.hitTestable());
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text(
+          status == 404
+              ? 'Penawaran ini sudah tidak tersedia.'
+              : 'Penawaran ditutup',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Lihat lokasi di Peta'), findsNothing);
+      expect(jumlahPermintaanDaftar, 2);
+
+      await tester.tap(find.byTooltip('Kembali'));
+      await tester.pumpAndSettle();
+      expect(find.text('Semua Penawaran (1)'), findsOneWidget);
+      expect(find.text('Roti gandum'), findsNothing);
+      expect(find.text('Sup sayur'), findsOneWidget);
+      expect(jumlahPermintaanDaftar, 2);
+    });
+  }
 
   testWidgets(
     'kesalahan daftar dapat dicoba lagi dan data pin bersifat opsional',
@@ -617,7 +1217,7 @@ void main() {
       await tester.tap(find.text('Coba lagi'));
       await tester.pumpAndSettle();
       expect(find.text('Roti gandum'), findsOneWidget);
-      expect(find.text('Beji'), findsOneWidget);
+      expect(find.textContaining('• Beji'), findsOneWidget);
       expect(find.text('Semua area'), findsOneWidget);
       expect(find.text('Terbaru'), findsOneWidget);
       final tombolRadius = tester.widget<PopupMenuButton<RadiusPenawaran>>(

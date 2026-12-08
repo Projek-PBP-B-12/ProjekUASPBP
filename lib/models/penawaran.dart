@@ -8,6 +8,7 @@ class Penawaran {
     required this.kedaluwarsa,
     required this.aktif,
     this.pemilikId,
+    this.namaPemilik,
     this.lokasiId,
     this.pin,
   });
@@ -19,6 +20,7 @@ class Penawaran {
   final DateTime kedaluwarsa;
   final bool aktif;
   final int? pemilikId;
+  final String? namaPemilik;
   final int? lokasiId;
   final PinPenawaran? pin;
 
@@ -41,6 +43,7 @@ class Penawaran {
     final petunjuk = json['description'];
     final tanggal = json['expiration_date'];
     final aktif = json['is_active'];
+    final pemilik = json['owner_username'];
     final kedaluwarsa = tanggal is String ? DateTime.tryParse(tanggal) : null;
 
     if (id is! int ||
@@ -61,17 +64,62 @@ class Penawaran {
       kedaluwarsa: kedaluwarsa,
       aktif: aktif,
       pemilikId: json['owner'] is int ? json['owner'] as int : null,
+      namaPemilik: pemilik is String && pemilik.trim().isNotEmpty
+          ? pemilik.trim()
+          : null,
       lokasiId: json['location'] is int ? json['location'] as int : null,
       pin: pin,
     );
   }
 }
 
+class KontakDonor {
+  const KontakDonor({required this.namaPengguna, this.whatsapp, this.line});
+
+  final String namaPengguna;
+  final String? whatsapp;
+  final String? line;
+
+  static final _nomorWhatsApp = RegExp(r'^[1-9][0-9]{7,14}$');
+
+  Uri? get tautanWhatsApp {
+    final nomor = whatsapp;
+    if (nomor == null || !_nomorWhatsApp.hasMatch(nomor)) return null;
+    return Uri.https('wa.me', '/$nomor');
+  }
+
+  factory KontakDonor.fromJson(Map<String, dynamic> json) {
+    final namaPengguna = _isiKontak(json['username']);
+    if (namaPengguna == null) {
+      throw const FormatException('Nama pengguna donor tidak tersedia.');
+    }
+    return KontakDonor(
+      namaPengguna: namaPengguna,
+      whatsapp: _isiKontak(json['whatsapp_number']),
+      line: _isiKontak(json['line_id']),
+    );
+  }
+
+  static String? _isiKontak(Object? nilai) {
+    final isi = nilai is String ? nilai.trim() : '';
+    return isi.isEmpty ? null : isi;
+  }
+}
+
 class PilihanPenawaran {
-  const PilihanPenawaran(this.id, this.nama);
+  const PilihanPenawaran(
+    this.id,
+    this.nama, {
+    this.kategori,
+    this.kedaluwarsa,
+    this.koordinat,
+  });
 
   final int id;
   final String nama;
+  final String? kategori;
+  final DateTime? kedaluwarsa;
+  final ({double lintang, double bujur})? koordinat;
 }
 
 enum KategoriPenawaran {
