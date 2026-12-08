@@ -49,7 +49,9 @@ class _MakanankuScreenState extends State<MakanankuScreen> {
 
   Future<void> _refresh() async {
     final request = _api.list();
-    setState(() => _foods = request);
+    setState(() {
+      _foods = request;
+    });
     try {
       await request;
     } on ApiException {

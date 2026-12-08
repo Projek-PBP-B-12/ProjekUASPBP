@@ -11,9 +11,12 @@ import 'package:projekuaspbp/screens/auth/login_screen.dart';
 import 'package:projekuaspbp/screens/detail_penawaran.dart';
 import 'package:projekuaspbp/screens/form_penawaran.dart';
 import 'package:projekuaspbp/screens/landing_page.dart';
+import 'package:projekuaspbp/screens/lokasi_tersimpan.dart';
 import 'package:projekuaspbp/screens/makananku/makananku.dart';
 import 'package:projekuaspbp/screens/makananku/tambah_makanan.dart';
 import 'package:projekuaspbp/screens/papan_berbagi.dart';
+import 'package:projekuaspbp/screens/peta_berbagi.dart';
+import 'package:projekuaspbp/screens/profile/edit_profil_screen.dart';
 import 'package:projekuaspbp/theme/app_spacing.dart';
 import 'package:projekuaspbp/theme/app_theme.dart';
 import 'package:projekuaspbp/widgets/left_drawer.dart';
@@ -306,4 +309,122 @@ void main() {
     expect(router.routeInformationProvider.value.uri.path, '/onboarding');
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'EditProfilScreen membuka Kelola lokasi dengan BackButton dan menyinkronkan lokasi bawaan',
+    (tester) async {
+      final state = AppState(
+        initialConfig: const ApiConfig(mode: ApiMode.localDemo),
+        storage: MemorySessionStorage(),
+      );
+      await state.login(username: 'nadia', password: 'TitikLapar2026!');
+
+      await tester.pumpWidget(MyApp(state: state));
+      await tester.pumpAndSettle();
+
+      GoRouter.of(tester.element(find.byType(Beranda))).go('/profile/edit');
+      await tester.pumpAndSettle();
+      expect(find.byType(EditProfilScreen), findsOneWidget);
+
+      final kelola = find.text('Kelola lokasi');
+      await tester.ensureVisible(kelola);
+      await tester.pumpAndSettle();
+      await tester.tap(kelola);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(LokasiTersimpan), findsOneWidget);
+      expect(find.byType(BackButton), findsOneWidget);
+      expect(find.byType(DrawerButton), findsNothing);
+
+      final baru = await state.createLocation(
+        areaName: 'Kukusan Baru Uji',
+        latitude: -6.3645,
+        longitude: 106.8286,
+        makeDefault: true,
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(EditProfilScreen), findsOneWidget);
+      expect(find.text('Kukusan Baru Uji'), findsOneWidget);
+
+      final saveBtn = find.byKey(const Key('edit-profile-save-btn'));
+      await tester.ensureVisible(saveBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(saveBtn.hitTestable());
+      await tester.pumpAndSettle();
+
+      expect(state.profile.defaultLocationId, baru.id);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'DetailPenawaran membuka PetaBerbagi dengan tombol kembali ke detail',
+    (tester) async {
+      final dispatcher = tester.binding.platformDispatcher;
+      dispatcher.defaultRouteNameTestValue = '/sharing/42';
+      addTearDown(dispatcher.clearDefaultRouteNameTestValue);
+      final state = AppState(
+        httpClient: MockClient((request) async {
+          final payload = switch (request.url.path) {
+            '/api/auth/login/' => {
+              'token': 'map-back',
+              'user_id': 9,
+              'username': 'penerima',
+            },
+            '/api/profile/' => {'id': 9, 'username': 'penerima'},
+            '/api/locations/' ||
+            '/api/posts/' => {'count': 0, 'next': null, 'results': []},
+            '/api/locations/pins/' => [
+              {
+                'id': 42,
+                'food_name': 'Sup Peta Uji',
+                'category': 'OTHER',
+                'area_name': 'Beji',
+                'latitude': -6.365,
+                'longitude': 106.828,
+                'description': 'Ambil di gerbang depan.',
+              },
+            ],
+            '/api/posts/42/' => {
+              'id': 42,
+              'food_name': 'Sup Peta Uji',
+              'area_name': 'Beji',
+              'location': 5,
+              'description': 'Ambil di gerbang depan.',
+              'expiration_date': '2099-01-01',
+              'is_active': true,
+              'owner': 11,
+            },
+            _ => fail('Rute tidak dikenal ${request.url.path}'),
+          };
+          return http.Response(jsonEncode(payload), 200);
+        }),
+      );
+      await state.login(username: 'penerima', password: 'sandi-uji');
+
+      await tester.pumpWidget(MyApp(state: state));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(DetailPenawaran), findsOneWidget);
+      final mapBtn = find.text('Lihat lokasi di Peta');
+      await tester.ensureVisible(mapBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(mapBtn);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(PetaBerbagi), findsOneWidget);
+      expect(find.byType(BackButton), findsOneWidget);
+      expect(find.byType(DrawerButton), findsNothing);
+
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(DetailPenawaran), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

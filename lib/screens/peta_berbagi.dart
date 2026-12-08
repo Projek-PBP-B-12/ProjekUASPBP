@@ -251,10 +251,13 @@ class _PetaBerbagiState extends State<PetaBerbagi> {
       });
     }
 
+    final tampilkanDrawer =
+        widget.focusOfferId == null || !Navigator.of(context).canPop();
+
     return Scaffold(
       backgroundColor: AppColors.canvas,
       appBar: const MainAppBar(title: 'Peta Berbagi'),
-      drawer: LeftDrawer(),
+      drawer: tampilkanDrawer ? LeftDrawer() : null,
       body: Stack(
         children: [
           Positioned.fill(

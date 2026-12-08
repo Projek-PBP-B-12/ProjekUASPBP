@@ -38,6 +38,8 @@ class _EditProfilScreenState extends State<EditProfilScreen> {
   final TextEditingController _lineIdController = TextEditingController();
 
   String? _selectedLocationId;
+  String? _lastKnownDefaultLocationId;
+  int _locationSyncVersion = 0;
   bool _initialized = false;
   bool _isSaving = false;
   String? _errorMessage;
@@ -52,16 +54,30 @@ class _EditProfilScreenState extends State<EditProfilScreen> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_initialized) return;
-    final state = _readState(context);
-    if (state.hasProfile) {
-      final profile = state.profile;
-      _emailController.text = profile.email;
-      _whatsappController.text = profile.whatsappNumber;
-      _lineIdController.text = profile.lineId;
-      _selectedLocationId = profile.defaultLocationId;
+    final state = _watchState(context);
+    if (!_initialized) {
+      if (state.hasProfile) {
+        final profile = state.profile;
+        _emailController.text = profile.email;
+        _whatsappController.text = profile.whatsappNumber;
+        _lineIdController.text = profile.lineId;
+        _selectedLocationId = profile.defaultLocationId;
+        _lastKnownDefaultLocationId = profile.defaultLocationId;
+      }
+      _initialized = true;
+      return;
     }
-    _initialized = true;
+    if (state.hasProfile) {
+      final latestDefault = state.profile.defaultLocationId;
+      if (latestDefault != _lastKnownDefaultLocationId) {
+        final previousKnown = _lastKnownDefaultLocationId;
+        _lastKnownDefaultLocationId = latestDefault;
+        if (_selectedLocationId == previousKnown) {
+          _selectedLocationId = latestDefault;
+          _locationSyncVersion += 1;
+        }
+      }
+    }
   }
 
   @override
@@ -87,17 +103,25 @@ class _EditProfilScreenState extends State<EditProfilScreen> {
             (String key) => !_knownFieldKeys.contains(key),
           ));
 
-  void _openLocations() {
+  Future<void> _openLocations() async {
     final cb = widget.onOpenLocations;
     if (cb != null) {
       cb();
       return;
     }
-    openAppPage<void>(
+    await openAppPage<void>(
       context,
-      AppRoutes.locations,
-      fallback: (_) => const LokasiTersimpan(),
+      '${AppRoutes.locations}?manage=1',
+      fallback: (_) => const LokasiTersimpan(tampilkanDrawer: false),
     );
+    if (!mounted) return;
+    final nextDefault = _readState(context).profile.defaultLocationId;
+    if (nextDefault != _selectedLocationId) {
+      setState(() {
+        _selectedLocationId = nextDefault;
+        _locationSyncVersion += 1;
+      });
+    }
   }
 
   Future<void> _save() async {
@@ -323,9 +347,11 @@ class _EditProfilScreenState extends State<EditProfilScreen> {
                           ],
                         ),
                         const SizedBox(height: AppSpacing.xs),
-                        DropdownButtonFormField<String?>(
-                          key: const Key('edit-profile-location-dropdown'),
-                          initialValue: _selectedLocationId,
+                        KeyedSubtree(
+                          key: ValueKey<int>(_locationSyncVersion),
+                          child: DropdownButtonFormField<String?>(
+                            key: const Key('edit-profile-location-dropdown'),
+                            initialValue: _selectedLocationId,
                           isExpanded: true,
                           decoration: InputDecoration(
                             errorText: _fieldErrors['default_location'],
@@ -363,12 +389,13 @@ class _EditProfilScreenState extends State<EditProfilScreen> {
                                 ),
                               ),
                           ],
-                          onChanged: _isSaving
-                              ? null
-                              : (String? value) {
-                                  setState(() => _selectedLocationId = value);
-                                  _clearFieldError('default_location');
-                                },
+                            onChanged: _isSaving
+                                ? null
+                                : (String? value) {
+                                    setState(() => _selectedLocationId = value);
+                                    _clearFieldError('default_location');
+                                  },
+                          ),
                         ),
                       ],
                     ),

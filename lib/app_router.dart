@@ -54,8 +54,9 @@ String _afterLogin(String? destination) {
 
 GoRouter createAppRouter(AppState session, {Future<void>? restored}) {
   GoRouter.optionURLReflectsImperativeAPIs = true;
+  final authChanges = _AuthRefreshListenable(session);
   return GoRouter(
-    refreshListenable: session,
+    refreshListenable: authChanges,
     redirect: (_, route) async {
       if (restored != null) await restored;
       final uri = route.uri;
@@ -322,12 +323,60 @@ class _LoadEditorState<T> extends State<_LoadEditor<T>> {
         };
         return _RouteMessage(
           message,
-          onRetry: () => setState(() => _data = widget.load()),
+          onRetry: () {
+            setState(() {
+              _data = widget.load();
+            });
+          },
         );
       }
       return widget.builder(snapshot.requireData);
     },
   );
+}
+
+class _AuthRefreshListenable extends ChangeNotifier {
+  _AuthRefreshListenable(this._session)
+    : _lastAuthenticated = _session.isAuthenticated;
+
+  final AppState _session;
+  bool _lastAuthenticated;
+  bool _attached = false;
+
+  @override
+  void addListener(VoidCallback listener) {
+    super.addListener(listener);
+    if (!_attached) {
+      _attached = true;
+      _lastAuthenticated = _session.isAuthenticated;
+      _session.addListener(_handleSessionChange);
+    }
+  }
+
+  @override
+  void removeListener(VoidCallback listener) {
+    super.removeListener(listener);
+    if (_attached && !hasListeners) {
+      _attached = false;
+      _session.removeListener(_handleSessionChange);
+    }
+  }
+
+  void _handleSessionChange() {
+    final current = _session.isAuthenticated;
+    if (current == _lastAuthenticated) return;
+    _lastAuthenticated = current;
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    if (_attached) {
+      _attached = false;
+      _session.removeListener(_handleSessionChange);
+    }
+    super.dispose();
+  }
 }
 
 class _RouteMessage extends StatelessWidget {

@@ -203,8 +203,8 @@ class _ProfilState extends State<Profil> {
     }
     openAppPage<void>(
       context,
-      AppRoutes.locations,
-      fallback: (_) => const LokasiTersimpan(),
+      '${AppRoutes.locations}?manage=1',
+      fallback: (_) => const LokasiTersimpan(tampilkanDrawer: false),
     );
   }
 

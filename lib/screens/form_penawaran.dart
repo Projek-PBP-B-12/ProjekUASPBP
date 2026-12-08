@@ -63,6 +63,9 @@ class _FormPenawaranState extends State<FormPenawaran> {
         makanan.any((item) => item.id == widget.makananAwalId)) {
       _makananId = widget.makananAwalId;
     }
+    if (_lokasiId != null && !lokasi.any((item) => item.id == _lokasiId)) {
+      _lokasiId = null;
+    }
     return (makanan: makanan, lokasi: lokasi);
   }
 
@@ -170,7 +173,11 @@ class _FormPenawaranState extends State<FormPenawaran> {
     );
     if (!mounted) return;
     final pilihan = _muatPilihan();
+    final bawaanBaru = int.tryParse(
+      AppStateScope.maybeRead(context)?.defaultLocation?.id ?? '',
+    );
     setState(() {
+      _lokasiId ??= bawaanBaru;
       _pilihan = pilihan;
     });
   }
