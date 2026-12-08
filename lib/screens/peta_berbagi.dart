@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import '../app_routes.dart';
 import '../models/penawaran.dart';
 import '../models/saved_location.dart';
-import '../services/shared_post_api.dart';
+import '../domain/repositories.dart';
 import '../state/app_state.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
@@ -20,10 +20,11 @@ import 'lokasi_tersimpan.dart';
 
 /// Halaman Peta Berbagi interaktif yang menampilkan pin penawaran dalam klaster 3 desimal.
 class PetaBerbagi extends StatefulWidget {
-  const PetaBerbagi({super.key, this.callbacks, this.api});
+  const PetaBerbagi({super.key, this.callbacks, this.api, this.focusOfferId});
 
   final TitikRouteCallbacks? callbacks;
-  final SharedPostApi? api;
+  final SharedPostRepository? api;
+  final String? focusOfferId;
 
   @override
   State<PetaBerbagi> createState() => _PetaBerbagiState();
@@ -88,10 +89,10 @@ class _PetaBerbagiState extends State<PetaBerbagi> {
       return;
     }
     final state = AppStateScope.read(context);
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(
-        builder: (_) => const LokasiTersimpan(tampilkanDrawer: false),
-      ),
+    await openAppPage<void>(
+      context,
+      '${AppRoutes.locations}?manage=1',
+      fallback: (_) => const LokasiTersimpan(tampilkanDrawer: false),
     );
     if (mounted) await _muatUlangPin(state);
   }
@@ -118,16 +119,20 @@ class _PetaBerbagiState extends State<PetaBerbagi> {
       ),
     );
 
-    final hasil = await Navigator.of(context).push<HasilPenawaran>(
-      MaterialPageRoute(
-        builder: (_) => DetailPenawaran(
-          api: widget.api ?? appState.sharedPostApi,
-          ringkasan: penawaran,
-          userId: appState.userId,
-          onTidakTersedia: () {
-            if (mounted) _muatUlangPin(appState);
-          },
-        ),
+    if (penawaran.id <= 0) return;
+    void refreshIfOpen() {
+      if (mounted) _muatUlangPin(appState);
+    }
+
+    final hasil = await openAppPage<HasilPenawaran>(
+      context,
+      AppRoutes.offerDetail(penawaran.id),
+      extra: OfferRoutePreview(penawaran, onUnavailable: refreshIfOpen),
+      fallback: (_) => DetailPenawaran(
+        api: widget.api ?? appState.sharedPosts,
+        ringkasan: penawaran,
+        userId: appState.userId,
+        onTidakTersedia: refreshIfOpen,
       ),
     );
 
@@ -194,7 +199,7 @@ class _PetaBerbagiState extends State<PetaBerbagi> {
     );
     final pusatNormalisasi = proyeksi.proyeksikan(latPusat, lonPusat);
 
-    final idFokus = appState.focusedOfferIdForMap;
+    final idFokus = widget.focusOfferId ?? appState.focusedOfferIdForMap;
     var tampilkanBannerTidakTersedia = false;
 
     if (idFokus == null) {

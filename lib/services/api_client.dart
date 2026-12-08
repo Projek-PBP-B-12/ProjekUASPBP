@@ -4,30 +4,9 @@ import 'dart:io';
 
 import 'package:http/http.dart' as http;
 
-/// Structured exception representing DRF API validation, auth, conflict, or network errors.
-class ApiException implements Exception {
-  const ApiException({
-    required this.statusCode,
-    required this.message,
-    this.fieldErrors = const <String, List<String>>{},
-    this.retryAfterSeconds,
-    this.code,
-  });
+import '../domain/repository_failure.dart';
 
-  final int statusCode;
-  final String message;
-  final Map<String, List<String>> fieldErrors;
-  final int? retryAfterSeconds;
-  final String? code;
-
-  bool get isUnauthorized => statusCode == 401;
-  bool get isConflict => statusCode == 409;
-  bool get isRateLimited => statusCode == 429;
-  bool get isNetworkError => statusCode == 0;
-
-  @override
-  String toString() => message;
-}
+export '../domain/repository_failure.dart' show ApiException;
 
 /// HTTP client wrapper for TitikLapar Django REST Framework endpoints.
 ///
@@ -299,7 +278,8 @@ class TitikApiClient {
 
     if (status == 429) {
       if (retryAfter == null && detailMessage != null) {
-        final match = RegExp(r'(\d+)\s*(?:second|detik)').firstMatch(detailMessage);
+        final match = RegExp(r'(\d+)\s*(?:second|detik)')
+            .firstMatch(detailMessage);
         if (match != null) {
           retryAfter = int.tryParse(match.group(1)!);
         }
@@ -319,7 +299,8 @@ class TitikApiClient {
       } else {
         detailMessage = switch (status) {
           400 => 'Data yang dikirim tidak valid. Periksa kembali isianmu.',
-          401 => 'Sesi login tidak valid atau telah berakhir. Silakan masuk lagi.',
+          401 =>
+            'Sesi login tidak valid atau telah berakhir. Silakan masuk lagi.',
           403 => 'Akses ditolak.',
           404 => 'Data tidak ditemukan atau tidak tersedia.',
           409 => 'Terjadi konflik data pada server.',

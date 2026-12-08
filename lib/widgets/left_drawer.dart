@@ -1,147 +1,46 @@
-// Flutter Imports
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 
-// Screen Imports
-import 'package:projekuaspbp/screens/beranda.dart';
-
-import '../screens/makananku/makananku.dart';
-import '../screens/makananku/tambah_makanan.dart';
-
-import 'package:projekuaspbp/screens/papan_berbagi.dart';
-import 'package:projekuaspbp/screens/peta_berbagi.dart';
-import 'package:projekuaspbp/screens/lokasi_tersimpan.dart';
-import 'package:projekuaspbp/screens/notifikasi.dart';
-
+import '../app_routes.dart';
+import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
 
-import 'package:projekuaspbp/screens/profil.dart';
-
-import '../theme/app_colors.dart';
-import '../state/app_state.dart';
-import '../screens/auth/login_screen.dart';
-import '../screens/auth/register_screen.dart';
-
-// Widget Imports
-//--
-
 class DrawerItem {
+  const DrawerItem(this.title, this.icon, this.path);
+
   final String title;
   final IconData icon;
-  final Widget page;
-
-  const DrawerItem({
-    required this.title,
-    required this.icon,
-    required this.page,
-    this.requiresLogin = true,
-    this.requiresServer = false,
-  });
-
-  final bool requiresLogin;
-  final bool requiresServer;
+  final String path;
 }
 
 class LeftDrawer extends StatelessWidget {
-  LeftDrawer({super.key});
+  const LeftDrawer({super.key});
 
-  final drawerItems = [
-    const DrawerItem(
-      title: 'Beranda',
-      icon: Icons.home_outlined,
-      page: Beranda(),
-      requiresLogin: false,
-    ),
+  static const _items = [
+    DrawerItem('Beranda', Icons.home_outlined, AppRoutes.home),
+    DrawerItem('Makananku', Icons.kitchen_outlined, AppRoutes.inventory),
+    DrawerItem('Tambah Makanan', Icons.add_circle_outline, AppRoutes.addFood),
     DrawerItem(
-      title: 'Makananku',
-      icon: Icons.kitchen_outlined,
-      page: MakanankuScreen(),
-      requiresServer: true,
+      'Papan Berbagi',
+      Icons.volunteer_activism_outlined,
+      AppRoutes.sharing,
     ),
+    DrawerItem('Peta Berbagi', Icons.map_outlined, AppRoutes.map),
+    DrawerItem('Lokasi Tersimpan', Icons.bookmark_outline, AppRoutes.locations),
     DrawerItem(
-      title: 'Tambah Makanan',
-      icon: Icons.add_circle_outline,
-      page: TambahMakananScreen(),
-      requiresServer: true,
+      'Notifikasi',
+      Icons.notifications_outlined,
+      AppRoutes.notifications,
     ),
-    DrawerItem(
-      title: 'Papan Berbagi',
-      icon: Icons.volunteer_activism_outlined,
-      page: PapanBerbagi(),
-      requiresServer: true,
-    ),
-    DrawerItem(
-      title: 'Peta Berbagi',
-      icon: Icons.map_outlined,
-      page: PetaBerbagi(),
-    ),
-    DrawerItem(
-      title: 'Lokasi Tersimpan',
-      icon: Icons.bookmark_outline,
-      page: LokasiTersimpan(),
-    ),
-    DrawerItem(
-      title: 'Notifikasi',
-      icon: Icons.notifications_outlined,
-      page: Notifikasi(),
-      requiresServer: true,
-    ),
-    DrawerItem(title: 'Profil', icon: Icons.person_outline, page: Profil()),
+    DrawerItem('Profil', Icons.person_outline, AppRoutes.profile),
   ];
 
+  List<DrawerItem> get drawerItems => _items;
+
   void _open(BuildContext context, DrawerItem item) {
-    final navigator = Navigator.of(context);
-    final state = AppStateScope.maybeRead(context);
-    Navigator.pop(context);
-    if (item.page is Beranda) {
-      navigator.popUntil((route) => route.isFirst);
-      return;
-    }
-
-    Widget destination(BuildContext context) {
-      final session = AppStateScope.maybeOf(context);
-      if (item.requiresLogin && session?.isAuthenticated != true) {
-        return const Beranda();
-      }
-      if (item.requiresServer && session?.apiConfig.isLocalDemo == true) {
-        return Scaffold(
-          appBar: AppBar(title: Text(item.title)),
-          drawer: LeftDrawer(),
-          body: const Center(
-            child: Text('Fitur ini tersedia di mode Server Live.'),
-          ),
-        );
-      }
-      return item.page;
-    }
-
-    Widget auth(BuildContext context, {required bool register}) {
-      void openDestination() => navigator.pushReplacement<void, void>(
-        MaterialPageRoute<void>(builder: destination),
-      );
-      void switchForm() => navigator.pushReplacement<void, void>(
-        MaterialPageRoute<void>(
-          builder: (context) => auth(context, register: !register),
-        ),
-      );
-      return register
-          ? RegisterScreen(
-              onRegisterSuccess: openDestination,
-              onGoToLogin: switchForm,
-            )
-          : LoginScreen(
-              onLoginSuccess: openDestination,
-              onGoToRegister: switchForm,
-            );
-    }
-
-    navigator.pushAndRemoveUntil<void>(
-      MaterialPageRoute<void>(
-        builder: item.requiresLogin && state?.isAuthenticated != true
-            ? (context) => auth(context, register: false)
-            : destination,
-      ),
-      (route) => route.isFirst,
-    );
+    final router = GoRouter.maybeOf(context);
+    Scaffold.of(context).closeDrawer();
+    router?.go(item.path);
   }
 
   @override

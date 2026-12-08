@@ -1,8 +1,8 @@
+import '../domain/repositories.dart';
 import '../models/donor_contact.dart';
 import '../models/saved_location.dart';
 import '../models/user_profile.dart';
 import 'api_client.dart';
-import 'user_profile_api.dart';
 
 class _DemoAccount {
   _DemoAccount({
@@ -17,7 +17,7 @@ class _DemoAccount {
 }
 
 /// Offline parity service mimicking Django `userprofile` serializers & API rules.
-class UserProfileDemoService implements UserProfileGateway {
+class UserProfileDemoService implements UserProfileGateway, LocationRepository {
   UserProfileDemoService() {
     _accountsByUsername['nadia'] = _DemoAccount(
       password: 'TitikLapar2026!',
@@ -288,7 +288,11 @@ class UserProfileDemoService implements UserProfileGateway {
     return List<SavedLocation>.unmodifiable(account.locations);
   }
 
-  Future<SavedLocation> createLocation({
+  @override
+  Future<List<MapPin>> getPins() async => const [];
+
+  @override
+  Future<SavedLocation> create({
     required String areaName,
     required double latitude,
     required double longitude,
@@ -309,7 +313,8 @@ class UserProfileDemoService implements UserProfileGateway {
     return created;
   }
 
-  Future<SavedLocation> updateLocation(
+  @override
+  Future<SavedLocation> update(
     String id, {
     required String areaName,
     required double latitude,
@@ -336,7 +341,8 @@ class UserProfileDemoService implements UserProfileGateway {
     return updated;
   }
 
-  Future<void> deleteLocation(String id) async {
+  @override
+  Future<void> delete(String id) async {
     final account = _requireActiveAccount();
     final before = account.locations.length;
     account.locations.removeWhere((loc) => loc.id == id);
@@ -351,7 +357,8 @@ class UserProfileDemoService implements UserProfileGateway {
     }
   }
 
-  Future<void> setDefaultLocation(String locationId) async {
+  @override
+  Future<void> setDefault(String locationId) async {
     final account = _requireActiveAccount();
     if (!account.locations.any((loc) => loc.id == locationId)) {
       throw const ApiException(

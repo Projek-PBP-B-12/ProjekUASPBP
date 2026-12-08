@@ -5,6 +5,7 @@ import '../models/food_item.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_theme.dart';
+import '../theme/food_category_icon.dart';
 
 /// Editorial botanical/kitchen artwork header for food categories with optional
 /// HTTP/HTTPS or normalized Google Drive photo preview and automatic fallback.

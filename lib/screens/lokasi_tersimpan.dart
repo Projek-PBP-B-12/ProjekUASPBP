@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../models/saved_location.dart';
-import '../services/api_client.dart';
+import '../domain/repository_failure.dart';
 import '../state/app_state.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';

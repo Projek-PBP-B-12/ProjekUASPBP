@@ -1395,6 +1395,94 @@ void main() {
     expect(find.text('Lihat lebih banyak penawaran'), findsNothing);
   });
 
+  testWidgets('tablet menaruh kartu dan informasi detail berdampingan', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1024, 900);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    final pertama = penawaran(41, 'Roti tablet', 'Ambil di lobi.');
+    final kedua = penawaran(42, 'Nasi tablet', 'Ambil di meja.');
+    final api = SharedPostApi(
+      client: MockClient((request) async {
+        return switch (request.url.path) {
+          '/api/locations/pins/' => jsonResponse([]),
+          '/api/posts/41/' => jsonResponse(pertama),
+          '/api/posts/' => jsonResponse({
+            'count': 2,
+            'next': null,
+            'results': [pertama, kedua],
+          }),
+          _ => fail('Permintaan tidak terduga: ${request.url.path}'),
+        };
+      }),
+    );
+    await tester.pumpWidget(MaterialApp(home: PapanBerbagi(api: api)));
+    await tester.pumpAndSettle();
+
+    final kartu = find.byType(PenawaranCard);
+    expect(kartu, findsNWidgets(2));
+    final kiri = tester.getTopLeft(kartu.first);
+    final kanan = tester.getTopLeft(kartu.last);
+    expect(kiri.dx, lessThan(kanan.dx));
+    expect(kiri.dy, kanan.dy);
+
+    await tester.tap(find.text('Lihat Detail').first);
+    await tester.pumpAndSettle();
+
+    final foto = find.byType(FotoPenawaran);
+    final judul = find.text('Roti tablet');
+    final tombolKembali = find.byTooltip('Kembali');
+    expect(tester.getSize(foto).height, 360);
+    expect(tester.getTopRight(foto).dx, lessThan(tester.getTopLeft(judul).dx));
+    expect(tester.getTopLeft(tombolKembali).dx, lessThan(40));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('foto memakai Hero dan menghormati pengurangan gerakan', (
+    tester,
+  ) async {
+    final tawaran = penawaran(41, 'Roti animasi', 'Ambil di lobi.');
+    final api = SharedPostApi(
+      client: MockClient((request) async {
+        return switch (request.url.path) {
+          '/api/locations/pins/' => jsonResponse([]),
+          '/api/posts/41/' => jsonResponse(tawaran),
+          '/api/posts/' => jsonResponse({
+            'count': 1,
+            'next': null,
+            'results': [tawaran],
+          }),
+          _ => fail('Permintaan tidak terduga: ${request.url.path}'),
+        };
+      }),
+    );
+
+    await tester.pumpWidget(MaterialApp(home: PapanBerbagi(api: api)));
+    await tester.pumpAndSettle();
+    final heroDaftar = tester.widget<Hero>(find.byType(Hero));
+    expect(heroDaftar.tag, ('foto-penawaran', 41));
+
+    await tester.tap(find.text('Lihat Detail'));
+    await tester.pumpAndSettle();
+    final heroDetail = tester.widget<Hero>(find.byType(Hero));
+    expect(heroDetail.tag, ('foto-penawaran', 41));
+
+    await tester.pumpWidget(
+      MediaQuery(
+        data: const MediaQueryData(disableAnimations: true),
+        child: MaterialApp(home: PapanBerbagi(api: api)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(Hero), findsNothing);
+    expect(
+      GayaBerbagi.durasiAnimasi(tester.element(find.byType(PapanBerbagi))),
+      Duration.zero,
+    );
+  });
+
   test(
     'lanjutan halaman memakai host API dan menggunakan kembali pin',
     () async {

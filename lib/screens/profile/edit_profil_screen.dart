@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../../app_routes.dart';
 import '../../models/user_profile.dart';
-import '../../services/api_client.dart';
+import '../../domain/repository_failure.dart';
 import '../../state/app_state.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_spacing.dart';
@@ -92,8 +93,11 @@ class _EditProfilScreenState extends State<EditProfilScreen> {
       cb();
       return;
     }
-    Navigator.of(context)
-        .push(MaterialPageRoute<void>(builder: (_) => const LokasiTersimpan()));
+    openAppPage<void>(
+      context,
+      AppRoutes.locations,
+      fallback: (_) => const LokasiTersimpan(),
+    );
   }
 
   Future<void> _save() async {

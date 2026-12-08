@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+
+import '../app_routes.dart';
 
 import '../state/app_state.dart';
 import '../theme/app_colors.dart';
@@ -85,8 +88,11 @@ class _LandingPageState extends State<LandingPage> {
       cb();
       return;
     }
-    Navigator.of(context)
-        .push(MaterialPageRoute<void>(builder: (_) => const RegisterScreen()));
+    openAppPage<void>(
+      context,
+      AppRoutes.register,
+      fallback: (_) => const RegisterScreen(),
+    );
   }
 
   void _openLogin() {
@@ -95,8 +101,11 @@ class _LandingPageState extends State<LandingPage> {
       cb();
       return;
     }
-    Navigator.of(context)
-        .push(MaterialPageRoute<void>(builder: (_) => const LoginScreen()));
+    openAppPage<void>(
+      context,
+      AppRoutes.login,
+      fallback: (_) => const LoginScreen(),
+    );
   }
 
   Future<void> _handlePreview() async {
@@ -272,11 +281,18 @@ class _LandingPageState extends State<LandingPage> {
                       const SizedBox(height: AppSpacing.xxl),
                       if (isHome && isAuthenticated && !isLocalDemo)
                         FilledButton.icon(
-                          onPressed: () => Navigator.of(context).push<void>(
-                            MaterialPageRoute<void>(
-                              builder: (_) => const PapanBerbagi(),
-                            ),
-                          ),
+                          onPressed: () {
+                            final router = GoRouter.maybeOf(context);
+                            if (router != null) {
+                              router.go(AppRoutes.sharing);
+                            } else {
+                              openAppPage<void>(
+                                context,
+                                AppRoutes.sharing,
+                                fallback: (_) => const PapanBerbagi(),
+                              );
+                            }
+                          },
                           icon: const Icon(Icons.volunteer_activism_outlined),
                           label: const Text('Buka Papan Berbagi'),
                         ),

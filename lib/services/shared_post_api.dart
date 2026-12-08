@@ -3,24 +3,16 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import '../domain/repositories.dart';
+import '../domain/repository_failure.dart';
 import '../models/penawaran.dart';
 import '../models/saved_location.dart';
 import 'api_config.dart';
 
-class SharedPostException implements Exception {
-  const SharedPostException(
-    this.pesan, {
-    this.kesalahanKolom = const {},
-    this.tidakDitemukan = false,
-  });
-
-  final String pesan;
-  final Map<String, String> kesalahanKolom;
-  final bool tidakDitemukan;
-}
+export '../domain/repository_failure.dart' show SharedPostException;
 
 /// Pemanggil menyediakan token dari sesi aplikasi.
-class SharedPostApi {
+class SharedPostApi implements SharedPostRepository {
   SharedPostApi({
     Uri? baseUrl,
     Uri Function()? baseUrlProvider,
@@ -35,6 +27,7 @@ class SharedPostApi {
   final SavedLocation? Function()? readDefaultLocation;
   final http.Client? _client;
 
+  @override
   Future<HalamanPenawaran> daftar({
     int halaman = 1,
     String kataKunci = '',
@@ -147,6 +140,19 @@ class SharedPostApi {
     }
   }
 
+  @override
+  Future<List<Penawaran>> penawaranMilikSendiri() async {
+    final hasil = <Penawaran>[];
+    int? halaman = 1;
+    while (halaman != null) {
+      final data = await _halamanDaftar(halaman, const {'mine': '1'});
+      hasil.addAll(_lengkapiPenawaran(data.item, const {}));
+      halaman = data.berikutnya;
+    }
+    return hasil;
+  }
+
+  @override
   Future<Penawaran> detail(int id, {PinPenawaran? pin, int? userId}) async {
     final data = await _request('/api/posts/$id/');
     final penawaran = _parsePenawaran(data, pin);
@@ -177,6 +183,7 @@ class SharedPostApi {
     return _parsePenawaran(data, pin, pinGagal: pinGagal);
   }
 
+  @override
   Future<KontakDonor> kontakDonor(int pemilikId) async {
     final data = await _request(
       '/api/contacts/$pemilikId/',
@@ -195,15 +202,18 @@ class SharedPostApi {
     }
   }
 
+  @override
   Future<List<PilihanPenawaran>> pilihanMakanan() => _pilihan(
     '/api/foods/',
     'name',
     saring: (item) => item['status'] == 'STORED' && item['is_expired'] == false,
   );
 
+  @override
   Future<List<PilihanPenawaran>> pilihanLokasi() =>
       _pilihan('/api/locations/', 'area_name');
 
+  @override
   Future<void> buat({
     required int makananId,
     required int lokasiId,
@@ -220,6 +230,7 @@ class SharedPostApi {
     );
   }
 
+  @override
   Future<void> ubah(
     int id, {
     required int lokasiId,
@@ -232,10 +243,12 @@ class SharedPostApi {
     );
   }
 
+  @override
   Future<void> hapus(int id) async {
     await _request('/api/posts/$id/', metode: 'DELETE');
   }
 
+  @override
   Future<void> selesaikan(int id) async {
     await _request('/api/posts/$id/complete/', metode: 'POST');
   }

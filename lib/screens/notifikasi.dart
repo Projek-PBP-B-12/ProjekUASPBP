@@ -3,9 +3,7 @@ import 'package:flutter/material.dart';
 
 // Model & Service Imports
 import 'package:projekuaspbp/models/notification.dart';
-import 'package:projekuaspbp/services/api_client.dart';
-import 'package:projekuaspbp/services/food_api.dart';
-import 'package:projekuaspbp/services/notification_api.dart';
+import 'package:projekuaspbp/domain/repository_failure.dart';
 import 'package:projekuaspbp/state/app_state.dart';
 
 // Widget Imports
@@ -28,8 +26,8 @@ class Notifikasi extends StatefulWidget {
 }
 
 class _NotifikasiState extends State<Notifikasi> {
-  late final _client = AppStateScope.read(context).apiClient;
-  late final _api = NotificationApi(_client);
+  late final _session = AppStateScope.read(context);
+  late final _api = _session.notifications;
   late Future<List<AppNotification>> _notifikasiFuture = _api
       .getNotifications();
   bool _hanyaBelumDibaca = false;
@@ -58,7 +56,7 @@ class _NotifikasiState extends State<Notifikasi> {
 
   Future<void> _bukaMakanan(String id) async {
     try {
-      final food = await FoodApi(_client).detail(id);
+      final food = await _session.foods.detail(id);
       if (mounted) await showFoodDetail(context, food);
     } on ApiException catch (error) {
       if (mounted) _pesan(error.message);

@@ -209,6 +209,14 @@ Untuk menjalankan di Android, nyalakan emulator atau sambungkan perangkat, lihat
 
 Mode **Server Live** mengambil data dari REST API TitikLapar di PWS. Data inventori, penawaran, dan lokasi berasal dari input pengguna. Tamu dapat melihat contoh penawaran di Beranda. Masuk untuk membuka papan penawaran aktif atau mengelola data akun.
 
+## Navigasi dan arsitektur Flutter
+
+Rute utama dikelola oleh `go_router`. Untuk mendemokan deep link SharedPost di Chrome, buka `http://localhost:56814/#/sharing/<id-penawaran>` dengan ID penawaran aktif. Tamu diarahkan ke halaman Masuk, lalu kembali ke detail penawaran yang sama setelah login.
+
+- **Presentasi** memakai layar dan widget Flutter di `lib/screens` dan `lib/widgets`. Papan Berbagi memakai satu kolom pada ponsel dan dua kolom pada layar lebar. Detail menempatkan foto di samping informasi pada tablet. Foto bertransisi dari thumbnail kartu saat detail dibuka dan mengikuti pengaturan pengurangan gerakan perangkat.
+- **Aplikasi** mengelola sesi dan state di `lib/state`. Kasus penggunaan `LoadSharingMap` menggabungkan pin dari Location dengan penawaran milik sendiri dari SharedPost. [LoadSharingMap](lib/application/load_sharing_map.dart)
+- **Domain dan data.** Kontrak repository di `lib/domain` digunakan untuk profil, makanan, notifikasi, lokasi, dan SharedPost. Implementasi di `lib/services` menangani permintaan HTTP dan konversi respons DRF. `AppState` menyuntikkan implementasi yang dipakai saat aplikasi berjalan dan saat diuji. [Kontrak repository](lib/domain/repositories.dart)
+
 ---
 
 ## AI_DISCLOSURE
@@ -224,6 +232,7 @@ Codex berkontribusi pada perubahan berikut.
 - **Beranda dan akses tamu.** Menggunakan Landing Page sebagai Beranda dan menyambungkan navigasi ke sesi login. Tamu dapat melihat contoh penawaran. Daftar penawaran asli, detail, dan pembuatan penawaran memerlukan login.
 - **Integrasi Flutter dan PWS.** Menghubungkan Profil, Makananku, Papan Berbagi, Peta Berbagi, Lokasi Tersimpan, dan Notifikasi melalui sesi yang sama. Implementasi memakai kontrak API Django untuk token, field JSON, serta perubahan status makanan ketika penawaran dibuat atau selesai. [Dokumentasi API TitikLapar](https://github.com/Projek-PBP-B-12/ProjekUTSPBP/blob/main/docs/api.md)
 - **Papan Berbagi dan tampilan inventori.** Membantu implementasi dialog kontak donor, membedakan kontrol radius dan pengurutan dari chip kategori, menambahkan thumbnail, merapikan jarak tombol, serta menampilkan label sisa waktu seperti **Besok · H-1** dan **3 hari · H-3**.
+- **Routing dan layout tablet.** Membantu memindahkan rute utama ke `go_router`, memisahkan kontrak repository dari adapter DRF, dan menguji deep link yang melewati login. SharedPost mendapat layout tablet dua kolom dan transisi foto dari kartu ke detail.
 
 #### Strategi prompt dan tinjauan pengguna
 
@@ -248,7 +257,7 @@ Justin menentukan aturan akses dan tampilan yang diinginkan, mengirim tangkapan 
 
 #### Bukti pengujian
 
-- **Flutter.** Seluruh 49 tes lulus dan `dart analyze` tidak melaporkan masalah. Tes mencakup akses tamu, foto penawaran, pemulihan saat layanan foto gagal, pencarian frasa, batas radius, pemuatan enam kartu per klik, dan tampilan layar sempit. [Tes widget](test/widget_test.dart) · [Tes Papan Berbagi](test/shared_post_test.dart) · [Tes autentikasi](test/userprofile_auth_test.dart) · [Tes profil](test/userprofile_profile_test.dart)
+- **Flutter.** Seluruh 54 tes lulus dan `dart analyze` tidak melaporkan masalah. Tes mencakup deep link saat pemulihan sesi dan setelah login, navigasi Profil ke Onboarding via `go_router`, layout ponsel dan tablet (termasuk AppBar adaptif), animasi `Hero` dan mode pengurangan gerakan, foto penawaran, pemulihan saat layanan foto gagal, pencarian frasa, batas radius, dan pemuatan enam kartu per klik. [Tes widget](test/widget_test.dart) · [Tes Papan Berbagi](test/shared_post_test.dart) · [Tes autentikasi](test/userprofile_auth_test.dart) · [Tes profil](test/userprofile_profile_test.dart)
 - **PWS dan situs Django.** Pengujian langsung memakai akun donor dan penerima sementara untuk memeriksa foto Makananku, daftar, detail, lokasi, dan kontak donor. Penawaran dihapus dan dibuat lagi untuk menguji transisi **Ditawarkan → Tersimpan** dan **Ditawarkan → Sudah habis**. Kedua akun dihapus setelah tes. Suite lokal Django terkait API dan alur aplikasi juga lulus (242 tes).
 - **Perangkat dan browser.** Emulator Android digunakan untuk memeriksa Beranda dan alur tamu menuju login. Pengujian Chrome mencakup izin CORS pada port yang terdaftar dan render komponen foto dengan data uji. Alur transaksi dengan akun sementara diverifikasi langsung melalui API dan halaman Django.
 - **Build lokal.** Build Flutter Web release dan Gradle `assembleRelease` berhasil. APK lokal memakai tanda tangan debug sesuai pengaturan proyek.

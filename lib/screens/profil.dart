@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../app_routes.dart';
 import '../models/user_profile.dart';
-import '../services/api_client.dart';
+import '../domain/repository_failure.dart';
 import '../state/app_state.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
@@ -56,13 +56,13 @@ class _ProfilState extends State<Profil> {
       cb();
       return;
     }
-    Navigator.of(context).push<bool>(
-      MaterialPageRoute<bool>(
-        builder: (BuildContext routeContext) => _wrapRoute(
-          state,
-          isStandalone,
-          _buildLoginScreen(routeContext, state, isStandalone),
-        ),
+    openAppPage<bool>(
+      context,
+      AppRoutes.login,
+      fallback: (BuildContext routeContext) => _wrapRoute(
+        state,
+        isStandalone,
+        _buildLoginScreen(routeContext, state, isStandalone),
       ),
     );
   }
@@ -94,13 +94,13 @@ class _ProfilState extends State<Profil> {
       cb();
       return;
     }
-    Navigator.of(context).push<bool>(
-      MaterialPageRoute<bool>(
-        builder: (BuildContext routeContext) => _wrapRoute(
-          state,
-          isStandalone,
-          _buildRegisterScreen(routeContext, state, isStandalone),
-        ),
+    openAppPage<bool>(
+      context,
+      AppRoutes.register,
+      fallback: (BuildContext routeContext) => _wrapRoute(
+        state,
+        isStandalone,
+        _buildRegisterScreen(routeContext, state, isStandalone),
       ),
     );
   }
@@ -136,36 +136,36 @@ class _ProfilState extends State<Profil> {
       cb();
       return;
     }
-    Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(
-        builder: (BuildContext routeContext) => _wrapRoute(
-          state,
-          isStandalone,
-          LandingPage(
-            onRegister: () {
-              Navigator.of(routeContext).pushReplacement<bool, void>(
-                MaterialPageRoute<bool>(
-                  builder: (BuildContext nextContext) => _wrapRoute(
-                    state,
-                    isStandalone,
-                    _buildRegisterScreen(nextContext, state, isStandalone),
-                  ),
+    openAppPage<void>(
+      context,
+      AppRoutes.onboarding,
+      fallback: (BuildContext routeContext) => _wrapRoute(
+        state,
+        isStandalone,
+        LandingPage(
+          onRegister: () {
+            Navigator.of(routeContext).pushReplacement<bool, void>(
+              MaterialPageRoute<bool>(
+                builder: (BuildContext nextContext) => _wrapRoute(
+                  state,
+                  isStandalone,
+                  _buildRegisterScreen(nextContext, state, isStandalone),
                 ),
-              );
-            },
-            onLogin: () {
-              Navigator.of(routeContext).pushReplacement<bool, void>(
-                MaterialPageRoute<bool>(
-                  builder: (BuildContext nextContext) => _wrapRoute(
-                    state,
-                    isStandalone,
-                    _buildLoginScreen(nextContext, state, isStandalone),
-                  ),
+              ),
+            );
+          },
+          onLogin: () {
+            Navigator.of(routeContext).pushReplacement<bool, void>(
+              MaterialPageRoute<bool>(
+                builder: (BuildContext nextContext) => _wrapRoute(
+                  state,
+                  isStandalone,
+                  _buildLoginScreen(nextContext, state, isStandalone),
                 ),
-              );
-            },
-            onPreview: () => Navigator.of(routeContext).pop(),
-          ),
+              ),
+            );
+          },
+          onPreview: () => Navigator.of(routeContext).pop(),
         ),
       ),
     );
@@ -181,15 +181,15 @@ class _ProfilState extends State<Profil> {
       cb();
       return;
     }
-    Navigator.of(context).push<bool>(
-      MaterialPageRoute<bool>(
-        builder: (_) => _wrapRoute(
-          state,
-          isStandalone,
-          EditProfilScreen(
-            state: state,
-            onOpenLocations: () => _openLocations(context),
-          ),
+    openAppPage<bool>(
+      context,
+      AppRoutes.editProfile,
+      fallback: (_) => _wrapRoute(
+        state,
+        isStandalone,
+        EditProfilScreen(
+          state: state,
+          onOpenLocations: () => _openLocations(context),
         ),
       ),
     );
@@ -201,8 +201,10 @@ class _ProfilState extends State<Profil> {
       cb();
       return;
     }
-    Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(builder: (_) => const LokasiTersimpan()),
+    openAppPage<void>(
+      context,
+      AppRoutes.locations,
+      fallback: (_) => const LokasiTersimpan(),
     );
   }
 

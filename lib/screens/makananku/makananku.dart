@@ -3,8 +3,7 @@ import 'package:flutter/material.dart';
 import '../../app_routes.dart';
 import '../../models/food_item.dart';
 import '../../models/penawaran.dart';
-import '../../services/api_client.dart';
-import '../../services/food_api.dart';
+import '../../domain/repository_failure.dart';
 import '../../state/app_state.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_spacing.dart';
@@ -41,7 +40,7 @@ class MakanankuScreen extends StatefulWidget {
 
 class _MakanankuScreenState extends State<MakanankuScreen> {
   late final _session = AppStateScope.read(context);
-  late final _api = FoodApi(_session.apiClient);
+  late final _api = _session.foods;
   late Future<List<FoodItem>> _foods = _api.list();
   final _processing = <String>{};
   String _query = '';
@@ -69,8 +68,13 @@ class _MakanankuScreenState extends State<MakanankuScreen> {
       add();
       return;
     }
-    final saved = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(builder: (_) => TambahMakananScreen(initialItem: food)),
+    final saved = await openAppPage<bool>(
+      context,
+      food == null
+          ? AppRoutes.addFood
+          : '${AppRoutes.editFood}/${Uri.encodeComponent(food.id)}',
+      extra: food,
+      fallback: (_) => TambahMakananScreen(initialItem: food),
     );
     if (saved == true && mounted) await _refresh();
   }
@@ -80,12 +84,12 @@ class _MakanankuScreenState extends State<MakanankuScreen> {
       callback(food);
       return;
     }
-    final result = await Navigator.of(context).push<HasilPenawaran>(
-      MaterialPageRoute(
-        builder: (_) => FormPenawaran(
-          api: _session.sharedPostApi,
-          makananAwalId: int.tryParse(food.id),
-        ),
+    final result = await openAppPage<HasilPenawaran>(
+      context,
+      AppRoutes.offerForFood(food.id),
+      fallback: (_) => FormPenawaran(
+        api: _session.sharedPosts,
+        makananAwalId: int.tryParse(food.id),
       ),
     );
     if (result != null && mounted) await _refresh();
@@ -196,7 +200,10 @@ class _MakanankuScreenState extends State<MakanankuScreen> {
                     for (final item in _Urutan.values)
                       DropdownMenuItem(
                         value: item,
-                        child: Text(item.label, overflow: TextOverflow.ellipsis),
+                        child: Text(
+                          item.label,
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
                   ],
                   onChanged: (value) {

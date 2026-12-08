@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:projekuaspbp/main.dart';
@@ -16,6 +17,8 @@ import 'package:projekuaspbp/screens/papan_berbagi.dart';
 import 'package:projekuaspbp/theme/app_spacing.dart';
 import 'package:projekuaspbp/theme/app_theme.dart';
 import 'package:projekuaspbp/widgets/left_drawer.dart';
+import 'package:projekuaspbp/services/api_config.dart';
+import 'package:projekuaspbp/services/session_storage.dart';
 import 'package:projekuaspbp/state/app_state.dart';
 
 void main() {
@@ -69,6 +72,7 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(const MyApp());
+    await tester.pumpAndSettle();
 
     expect(find.byType(Beranda), findsOneWidget);
     final scaffold = tester.widget<Scaffold>(find.byType(Scaffold));
@@ -76,7 +80,7 @@ void main() {
     final menu = drawer.drawerItems.singleWhere(
       (item) => item.title == 'Papan Berbagi',
     );
-    expect(menu.page, isA<PapanBerbagi>());
+    expect(menu.path, '/sharing');
   });
 
   testWidgets(
@@ -179,4 +183,127 @@ void main() {
       expect(find.text('0 belum dibaca'), findsOneWidget);
     },
   );
+
+  testWidgets('deep link detail meminta login dan membuka ID tujuan', (
+    tester,
+  ) async {
+    final dispatcher = tester.binding.platformDispatcher;
+    dispatcher.defaultRouteNameTestValue = '/sharing/42';
+    addTearDown(dispatcher.clearDefaultRouteNameTestValue);
+    final requestedPaths = <String>[];
+    final state = AppState(
+      httpClient: MockClient((request) async {
+        final path = request.url.path;
+        requestedPaths.add(path);
+        if (path != '/api/auth/login/') {
+          expect(request.headers['authorization'], 'Token deep-link');
+        }
+        final payload = switch (path) {
+          '/api/auth/login/' => {
+            'token': 'deep-link',
+            'user_id': 9,
+            'username': 'penerima',
+          },
+          '/api/profile/' => {'id': 9, 'username': 'penerima'},
+          '/api/locations/' ||
+          '/api/posts/' => {'count': 0, 'next': null, 'results': []},
+          '/api/locations/pins/' => [],
+          '/api/posts/42/' => {
+            'id': 42,
+            'food_name': 'Sup dari deep link',
+            'area_name': 'Beji',
+            'description': 'Ambil di lobi depan.',
+            'expiration_date': '2099-01-01',
+            'is_active': true,
+            'owner': 11,
+          },
+          _ => fail('Rute tidak dikenal $path'),
+        };
+        return http.Response(jsonEncode(payload), 200);
+      }),
+    );
+    await tester.pumpWidget(MyApp(state: state));
+    await tester.pumpAndSettle();
+    final login = find.byType(LoginScreen);
+    expect(login, findsOneWidget);
+    final router = GoRouter.of(tester.element(login));
+    final loginUri = router.routeInformationProvider.value.uri;
+    expect(loginUri.path, '/login');
+    expect(loginUri.queryParameters['next'], '/sharing/42');
+    expect(requestedPaths, isEmpty);
+
+    final fields = find.byType(TextFormField);
+    await tester.enterText(fields.at(0), 'penerima');
+    await tester.enterText(fields.at(1), 'sandi-uji');
+    final submit = find.widgetWithText(FilledButton, 'Masuk');
+    await tester.ensureVisible(submit);
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+
+    expect(router.routeInformationProvider.value.uri.path, '/sharing/42');
+    expect(find.text('Sup dari deep link'), findsOneWidget);
+    expect(requestedPaths, contains('/api/posts/42/'));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('deep link tetap tersimpan saat sesi awal dipulihkan', (
+    tester,
+  ) async {
+    final dispatcher = tester.binding.platformDispatcher;
+    dispatcher.defaultRouteNameTestValue = '/sharing/42';
+    addTearDown(dispatcher.clearDefaultRouteNameTestValue);
+
+    await tester.pumpWidget(const MyApp());
+    await tester.pumpAndSettle();
+
+    final login = find.byType(LoginScreen);
+    expect(login, findsOneWidget);
+    final router = GoRouter.of(tester.element(login));
+    expect(
+      router.routeInformationProvider.value.uri.queryParameters['next'],
+      '/sharing/42',
+    );
+  });
+
+  testWidgets('Profil membuka Onboarding melalui GoRouter', (tester) async {
+    final state = AppState(
+      initialConfig: const ApiConfig(mode: ApiMode.localDemo),
+      storage: MemorySessionStorage(),
+    );
+    await state.login(username: 'nadia', password: 'TitikLapar2026!');
+
+    await tester.pumpWidget(MyApp(state: state));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byType(DrawerButton));
+    await tester.pumpAndSettle();
+    final profilMenu = find.widgetWithText(ListTile, 'Profil');
+    await tester.scrollUntilVisible(
+      profilMenu,
+      160,
+      scrollable: find.descendant(
+        of: find.byType(Drawer),
+        matching: find.byType(Scrollable),
+      ),
+    );
+    await tester.tap(profilMenu);
+    await tester.pumpAndSettle();
+
+    final onboardingBtn = find.byKey(const Key('profile-onboarding-btn'));
+    await tester.scrollUntilVisible(
+      onboardingBtn,
+      240,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.ensureVisible(onboardingBtn);
+    await tester.pumpAndSettle();
+    await tester.tap(onboardingBtn.hitTestable());
+    await tester.pumpAndSettle();
+
+    final landing = find.byType(LandingPage);
+    expect(landing, findsOneWidget);
+    final router = GoRouter.of(tester.element(landing));
+    expect(router.routeInformationProvider.value.uri.path, '/onboarding');
+    expect(tester.takeException(), isNull);
+  });
 }

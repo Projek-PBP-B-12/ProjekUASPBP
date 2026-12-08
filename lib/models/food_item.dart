@@ -1,27 +1,19 @@
-import 'package:flutter/material.dart';
-
 /// Food categories aligned 1:1 with Django `FoodItem.models.FOOD_CATEGORIES`.
 enum FoodCategory {
-  fruit('FRUIT', 'Buah', Icons.apple_outlined, 5),
-  vegetable('VEGETABLE', 'Sayuran', Icons.eco_outlined, 3),
-  meat('MEAT', 'Daging', Icons.kebab_dining_outlined, 2),
-  seafood('SEAFOOD', 'Seafood', Icons.set_meal_outlined, 2),
-  dairy('DAIRY', 'Produk Susu', Icons.egg_alt_outlined, 5),
-  grain('GRAIN', 'Biji & Roti', Icons.bakery_dining_outlined, 5),
-  beverage('BEVERAGE', 'Minuman', Icons.local_drink_outlined, 5),
-  snack('SNACK', 'Camilan', Icons.cookie_outlined, 7),
-  other('OTHER', 'Lainnya', Icons.kitchen_outlined, 7);
+  fruit('FRUIT', 'Buah', 5),
+  vegetable('VEGETABLE', 'Sayuran', 3),
+  meat('MEAT', 'Daging', 2),
+  seafood('SEAFOOD', 'Seafood', 2),
+  dairy('DAIRY', 'Produk Susu', 5),
+  grain('GRAIN', 'Biji & Roti', 5),
+  beverage('BEVERAGE', 'Minuman', 5),
+  snack('SNACK', 'Camilan', 7),
+  other('OTHER', 'Lainnya', 7);
 
-  const FoodCategory(
-    this.apiCode,
-    this.label,
-    this.icon,
-    this.defaultShelfLifeDays,
-  );
+  const FoodCategory(this.apiCode, this.label, this.defaultShelfLifeDays);
 
   final String apiCode;
   final String label;
-  final IconData icon;
   final int defaultShelfLifeDays;
 
   /// Resolves an API code or display label (case-insensitive) to [FoodCategory].
@@ -195,9 +187,9 @@ class FoodItem {
     DateTime? createdAt,
     DateTime? updatedAt,
     this.referenceDate,
-  })  : expiresAt = expiresAt ?? purchasedAt,
-        createdAt = createdAt ?? purchasedAt,
-        updatedAt = updatedAt ?? createdAt ?? purchasedAt;
+  }) : expiresAt = expiresAt ?? purchasedAt,
+       createdAt = createdAt ?? purchasedAt,
+       updatedAt = updatedAt ?? createdAt ?? purchasedAt;
 
   final String id;
   final int ownerId;
@@ -324,8 +316,9 @@ class FoodItem {
       isEstimated: isEstimated ?? this.isEstimated,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
-      referenceDate:
-          clearReferenceDate ? null : (referenceDate ?? this.referenceDate),
+      referenceDate: clearReferenceDate
+          ? null
+          : (referenceDate ?? this.referenceDate),
     );
   }
 }

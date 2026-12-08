@@ -1,41 +1,10 @@
+import '../domain/repositories.dart';
 import '../models/donor_contact.dart';
 import '../models/saved_location.dart';
 import '../models/user_profile.dart';
 import 'api_client.dart';
 
-/// Gateway contract for TitikLapar `UserProfile` authentication & profile APIs.
-abstract class UserProfileGateway {
-  Future<RegisteredUser> register({
-    required String username,
-    required String email,
-    required String password1,
-    required String password2,
-  });
-
-  Future<AuthSession> login({
-    required String username,
-    required String password,
-  });
-
-  Future<void> logout();
-
-  Future<UserProfile> getProfile({int? userId});
-
-  Future<UserProfile> updateProfile({
-    required String email,
-    required String whatsappNumber,
-    required String lineId,
-    String? defaultLocationId,
-    bool usePut = false,
-    int? userId,
-  });
-
-  Future<void> deleteAccount({required String password, required bool confirm});
-
-  Future<DonorContact> getDonorContact(int userId);
-
-  Future<List<SavedLocation>> getOwnLocations();
-}
+export '../domain/repositories.dart' show UserProfileGateway;
 
 /// REST API client for `userprofile/api.py` endpoints via [TitikApiClient].
 class UserProfileApi implements UserProfileGateway {

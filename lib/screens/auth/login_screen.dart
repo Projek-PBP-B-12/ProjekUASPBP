@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 
-import '../../services/api_client.dart';
+import '../../app_routes.dart';
+import '../../domain/repository_failure.dart';
 import '../../state/app_state.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_spacing.dart';
@@ -61,6 +63,11 @@ class _LoginScreenState extends State<LoginScreen> {
       cb();
       return;
     }
+    final router = GoRouter.maybeOf(context);
+    if (router != null) {
+      router.go(AppRoutes.home);
+      return;
+    }
     Navigator.of(context).pushAndRemoveUntil(
       MaterialPageRoute<void>(builder: (_) => const Beranda()),
       (_) => false,
@@ -71,6 +78,11 @@ class _LoginScreenState extends State<LoginScreen> {
     final cb = widget.onGoToRegister;
     if (cb != null) {
       cb();
+      return;
+    }
+    final router = GoRouter.maybeOf(context);
+    if (router != null) {
+      router.go(AppRoutes.register);
       return;
     }
     Navigator.of(context).pushReplacement(

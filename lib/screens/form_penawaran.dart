@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 
+import '../app_routes.dart';
 import '../models/food_item.dart';
 import '../models/penawaran.dart';
-import '../services/shared_post_api.dart';
+import '../domain/repositories.dart';
+import '../domain/repository_failure.dart';
 import '../state/app_state.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
@@ -24,7 +26,7 @@ class FormPenawaran extends StatefulWidget {
     this.makananAwalId,
   });
 
-  final SharedPostApi api;
+  final SharedPostRepository api;
   final Penawaran? penawaran;
   final int? makananAwalId;
 
@@ -161,10 +163,10 @@ class _FormPenawaranState extends State<FormPenawaran> {
   }
 
   Future<void> _kelolaLokasi() async {
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute(
-        builder: (_) => const LokasiTersimpan(tampilkanDrawer: false),
-      ),
+    await openAppPage<void>(
+      context,
+      '${AppRoutes.locations}?manage=1',
+      fallback: (_) => const LokasiTersimpan(tampilkanDrawer: false),
     );
     if (!mounted) return;
     final pilihan = _muatPilihan();

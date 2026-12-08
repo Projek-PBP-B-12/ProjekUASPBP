@@ -1,8 +1,9 @@
+import '../../theme/food_category_icon.dart';
+
 import 'package:flutter/material.dart';
 
 import '../../models/food_item.dart';
-import '../../services/api_client.dart';
-import '../../services/food_api.dart';
+import '../../domain/repository_failure.dart';
 import '../../state/app_state.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_spacing.dart';
@@ -72,7 +73,7 @@ class _TambahMakananScreenState extends State<TambahMakananScreen> {
       expiresAt: _expiry,
       imageUrl: _photo.text.trim(),
     );
-    final api = FoodApi(AppStateScope.read(context).apiClient);
+    final api = AppStateScope.read(context).foods;
     FocusScope.of(context).unfocus();
     setState(() {
       _saving = true;
