@@ -2,7 +2,6 @@
 import 'package:flutter/material.dart';
 
 // Screen Imports
-import 'package:projekuaspbp/screens/landing_page.dart';
 import 'package:projekuaspbp/screens/beranda.dart';
 
 import '../screens/makananku/makananku.dart';
@@ -18,6 +17,9 @@ import '../theme/app_theme.dart';
 import 'package:projekuaspbp/screens/profil.dart';
 
 import '../theme/app_colors.dart';
+import '../state/app_state.dart';
+import '../screens/auth/login_screen.dart';
+import '../screens/auth/register_screen.dart';
 
 // Widget Imports
 //--
@@ -31,28 +33,41 @@ class DrawerItem {
     required this.title,
     required this.icon,
     required this.page,
+    this.requiresLogin = true,
+    this.requiresServer = false,
   });
+
+  final bool requiresLogin;
+  final bool requiresServer;
 }
 
 class LeftDrawer extends StatelessWidget {
   LeftDrawer({super.key});
 
   final drawerItems = [
-    DrawerItem(title: 'Beranda', icon: Icons.home_outlined, page: Beranda()),
+    const DrawerItem(
+      title: 'Beranda',
+      icon: Icons.home_outlined,
+      page: Beranda(),
+      requiresLogin: false,
+    ),
     DrawerItem(
       title: 'Makananku',
       icon: Icons.kitchen_outlined,
       page: MakanankuScreen(),
+      requiresServer: true,
     ),
     DrawerItem(
       title: 'Tambah Makanan',
       icon: Icons.add_circle_outline,
       page: TambahMakananScreen(),
+      requiresServer: true,
     ),
     DrawerItem(
       title: 'Papan Berbagi',
       icon: Icons.volunteer_activism_outlined,
       page: PapanBerbagi(),
+      requiresServer: true,
     ),
     DrawerItem(
       title: 'Peta Berbagi',
@@ -68,9 +83,66 @@ class LeftDrawer extends StatelessWidget {
       title: 'Notifikasi',
       icon: Icons.notifications_outlined,
       page: Notifikasi(),
+      requiresServer: true,
     ),
     DrawerItem(title: 'Profil', icon: Icons.person_outline, page: Profil()),
   ];
+
+  void _open(BuildContext context, DrawerItem item) {
+    final navigator = Navigator.of(context);
+    final state = AppStateScope.maybeRead(context);
+    Navigator.pop(context);
+    if (item.page is Beranda) {
+      navigator.popUntil((route) => route.isFirst);
+      return;
+    }
+
+    Widget destination(BuildContext context) {
+      final session = AppStateScope.maybeOf(context);
+      if (item.requiresLogin && session?.isAuthenticated != true) {
+        return const Beranda();
+      }
+      if (item.requiresServer && session?.apiConfig.isLocalDemo == true) {
+        return Scaffold(
+          appBar: AppBar(title: Text(item.title)),
+          drawer: LeftDrawer(),
+          body: const Center(
+            child: Text('Fitur ini tersedia di mode Server Live.'),
+          ),
+        );
+      }
+      return item.page;
+    }
+
+    Widget auth(BuildContext context, {required bool register}) {
+      void openDestination() => navigator.pushReplacement<void, void>(
+        MaterialPageRoute<void>(builder: destination),
+      );
+      void switchForm() => navigator.pushReplacement<void, void>(
+        MaterialPageRoute<void>(
+          builder: (context) => auth(context, register: !register),
+        ),
+      );
+      return register
+          ? RegisterScreen(
+              onRegisterSuccess: openDestination,
+              onGoToLogin: switchForm,
+            )
+          : LoginScreen(
+              onLoginSuccess: openDestination,
+              onGoToRegister: switchForm,
+            );
+    }
+
+    navigator.pushAndRemoveUntil<void>(
+      MaterialPageRoute<void>(
+        builder: item.requiresLogin && state?.isAuthenticated != true
+            ? (context) => auth(context, register: false)
+            : destination,
+      ),
+      (route) => route.isFirst,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -94,12 +166,7 @@ class LeftDrawer extends StatelessWidget {
                 textColor: AppColors.textPrimary,
                 leading: Icon(item.icon),
                 title: Text(item.title),
-                onTap: () {
-                  Navigator.pushReplacement(
-                    context,
-                    MaterialPageRoute(builder: (_) => item.page),
-                  );
-                },
+                onTap: () => _open(context, item),
               ),
           ],
         ),

@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import '../models/penawaran.dart';
+import 'api_config.dart';
 
 class SharedPostException implements Exception {
   const SharedPostException(
@@ -19,10 +20,15 @@ class SharedPostException implements Exception {
 
 /// Pemanggil menyediakan token dari sesi aplikasi.
 class SharedPostApi {
-  SharedPostApi({Uri? baseUrl, this.readToken, this._client})
-    : _baseUrl = baseUrl ?? Uri.https('justin-evan-titiklapar.pws.cs.ui.ac.id');
+  SharedPostApi({
+    Uri? baseUrl,
+    Uri Function()? baseUrlProvider,
+    this.readToken,
+    this._client,
+  }) : _baseUrlProvider =
+           baseUrlProvider ?? (() => baseUrl ?? Uri.parse(ApiConfig.pwsUrl));
 
-  final Uri _baseUrl;
+  final Uri Function() _baseUrlProvider;
   final FutureOr<String?> Function()? readToken;
   final http.Client? _client;
 
@@ -285,7 +291,9 @@ class SharedPostApi {
     String? pesanGagal,
   }) async {
     final token = (await readToken?.call())?.trim();
-    final url = _baseUrl.resolve(path).replace(queryParameters: query);
+    final url = _baseUrlProvider()
+        .resolve(path)
+        .replace(queryParameters: query);
     final request = http.Request(metode, url);
     request.headers['Accept'] = 'application/json';
     if (token != null && token.isNotEmpty) {

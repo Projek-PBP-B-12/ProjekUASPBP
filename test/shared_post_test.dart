@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:projekuaspbp/main.dart';
 import 'package:projekuaspbp/models/penawaran.dart';
 import 'package:projekuaspbp/screens/beranda.dart';
 import 'package:projekuaspbp/screens/lokasi_tersimpan.dart';
@@ -14,6 +15,8 @@ import 'package:projekuaspbp/screens/makananku/makananku.dart';
 import 'package:projekuaspbp/screens/papan_berbagi.dart';
 import 'package:projekuaspbp/screens/peta_berbagi.dart';
 import 'package:projekuaspbp/services/shared_post_api.dart';
+import 'package:projekuaspbp/services/session_storage.dart';
+import 'package:projekuaspbp/state/app_state.dart';
 import 'package:projekuaspbp/widgets/penawaran_card.dart';
 
 final _tanggalKedaluwarsa = DateTime.now()
@@ -436,16 +439,25 @@ void main() {
     ('Peta Berbagi', PetaBerbagi),
   ]) {
     testWidgets('sidebar membuka $label', (tester) async {
-      final api = SharedPostApi(
-        client: MockClient(
-          (request) async => jsonResponse(
-            request.url.path == '/api/locations/pins/'
-                ? []
-                : {'count': 0, 'next': null, 'results': []},
-          ),
+      final state = AppState(
+        storage: MemorySessionStorage(
+          const SessionData(token: 'uji', userId: 1, username: 'donor'),
         ),
+        httpClient: MockClient((request) async {
+          expect(request.headers['authorization'], 'Token uji');
+          return jsonResponse(switch (request.url.path) {
+            '/api/profile/' => {'id': 1, 'username': 'donor'},
+            '/api/locations/pins/' => [],
+            _ => {'count': 0, 'next': null, 'results': []},
+          });
+        }),
       );
-      await tester.pumpWidget(MaterialApp(home: PapanBerbagi(api: api)));
+      await state.restoreSession();
+      await tester.pumpWidget(MyApp(state: state));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(DrawerButton));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ListTile, 'Papan Berbagi'));
       await tester.pumpAndSettle();
 
       expect(find.byType(NavigationBar), findsNothing);

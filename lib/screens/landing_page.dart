@@ -5,19 +5,27 @@ import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_theme.dart';
 import '../widgets/editorial_card.dart';
+import '../widgets/main_app_bar.dart';
 import '../widgets/titik_brand.dart';
 import 'auth/login_screen.dart';
 import 'auth/register_screen.dart';
-import 'beranda.dart';
+import 'papan_berbagi.dart';
 import 'profile/server_settings_sheet.dart';
 
 /// Entry onboarding / landing page introducing TitikLapar before sign-in.
 class LandingPage extends StatefulWidget {
-  const LandingPage({super.key, this.onRegister, this.onLogin, this.onPreview});
+  const LandingPage({
+    super.key,
+    this.onRegister,
+    this.onLogin,
+    this.onPreview,
+    this.drawer,
+  });
 
   final VoidCallback? onRegister;
   final VoidCallback? onLogin;
   final VoidCallback? onPreview;
+  final Widget? drawer;
 
   @override
   State<LandingPage> createState() => _LandingPageState();
@@ -27,6 +35,7 @@ class _LandingPageState extends State<LandingPage> {
   late final PageController _pageController;
   int _currentPage = 0;
   bool _isEnteringPreview = false;
+  final _contohPenawaran = GlobalKey();
 
   static const List<_OnboardingHighlight> _highlights = <_OnboardingHighlight>[
     _OnboardingHighlight(
@@ -101,10 +110,13 @@ class _LandingPageState extends State<LandingPage> {
         cb();
         return;
       }
-      Navigator.of(context).pushAndRemoveUntil(
-        MaterialPageRoute<void>(builder: (_) => const Beranda()),
-        (_) => false,
-      );
+      if (_contohPenawaran.currentContext case final target?
+          when target.mounted) {
+        await Scrollable.ensureVisible(
+          target,
+          duration: const Duration(milliseconds: 300),
+        );
+      }
     } finally {
       if (mounted) {
         setState(() => _isEnteringPreview = false);
@@ -116,10 +128,14 @@ class _LandingPageState extends State<LandingPage> {
   Widget build(BuildContext context) {
     final appState = AppStateScope.maybeOf(context);
     final isLocalDemo = appState?.apiConfig.isLocalDemo ?? false;
+    final isAuthenticated = appState?.isAuthenticated ?? false;
+    final isHome = widget.drawer != null;
 
     return Theme(
       data: AppTheme.light,
       child: Scaffold(
+        appBar: isHome ? const MainAppBar(title: 'TitikLapar') : null,
+        drawer: widget.drawer,
         backgroundColor: AppColors.canvas,
         body: SafeArea(
           child: LayoutBuilder(
@@ -254,61 +270,102 @@ class _LandingPageState extends State<LandingPage> {
                         ],
                       ),
                       const SizedBox(height: AppSpacing.xxl),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: <Widget>[
-                          FilledButton(
-                            onPressed: _isEnteringPreview
-                                ? null
-                                : _openRegister,
-                            child: const Text('Mulai Sekarang'),
-                          ),
-                          const SizedBox(height: AppSpacing.md),
-                          OutlinedButton(
-                            onPressed: _isEnteringPreview ? null : _openLogin,
-                            child: const Text('Masuk'),
-                          ),
-                          const SizedBox(height: AppSpacing.sm),
-                          Center(
-                            child: TextButton(
-                              onPressed: _isEnteringPreview
-                                  ? null
-                                  : _handlePreview,
-                              child: _isEnteringPreview
-                                  ? Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: <Widget>[
-                                        const SizedBox(
-                                          width: 14,
-                                          height: 14,
-                                          child: CircularProgressIndicator(
-                                            strokeWidth: 2,
-                                            color: AppColors.teal,
-                                          ),
-                                        ),
-                                        const SizedBox(width: AppSpacing.sm),
-                                        Text(
-                                          'Memuat pratinjau...',
-                                          style: AppTheme.bodyStyle(
-                                            fontSize: 13,
-                                            fontWeight: FontWeight.w600,
-                                            color: AppColors.textSecondary,
-                                          ),
-                                        ),
-                                      ],
-                                    )
-                                  : Text(
-                                      'Lihat Pratinjau Aplikasi',
-                                      style: AppTheme.bodyStyle(
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w600,
-                                        color: AppColors.textSecondary,
-                                      ),
-                                    ),
+                      if (isHome && isAuthenticated && !isLocalDemo)
+                        FilledButton.icon(
+                          onPressed: () => Navigator.of(context).push<void>(
+                            MaterialPageRoute<void>(
+                              builder: (_) => const PapanBerbagi(),
                             ),
                           ),
+                          icon: const Icon(Icons.volunteer_activism_outlined),
+                          label: const Text('Buka Papan Berbagi'),
+                        ),
+                      if (!isHome || !isAuthenticated)
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: <Widget>[
+                            FilledButton(
+                              onPressed: _isEnteringPreview
+                                  ? null
+                                  : _openRegister,
+                              child: const Text('Mulai Sekarang'),
+                            ),
+                            const SizedBox(height: AppSpacing.md),
+                            OutlinedButton(
+                              onPressed: _isEnteringPreview ? null : _openLogin,
+                              child: const Text('Masuk'),
+                            ),
+                            const SizedBox(height: AppSpacing.sm),
+                            Center(
+                              child: TextButton(
+                                onPressed: _isEnteringPreview
+                                    ? null
+                                    : _handlePreview,
+                                child: _isEnteringPreview
+                                    ? Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: <Widget>[
+                                          const SizedBox(
+                                            width: 14,
+                                            height: 14,
+                                            child: CircularProgressIndicator(
+                                              strokeWidth: 2,
+                                              color: AppColors.teal,
+                                            ),
+                                          ),
+                                          const SizedBox(width: AppSpacing.sm),
+                                          Text(
+                                            'Memuat pratinjau...',
+                                            style: AppTheme.bodyStyle(
+                                              fontSize: 13,
+                                              fontWeight: FontWeight.w600,
+                                              color: AppColors.textSecondary,
+                                            ),
+                                          ),
+                                        ],
+                                      )
+                                    : Text(
+                                        isHome
+                                            ? 'Lihat contoh penawaran'
+                                            : 'Lihat Pratinjau Aplikasi',
+                                        style: AppTheme.bodyStyle(
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.w600,
+                                          color: AppColors.textSecondary,
+                                        ),
+                                      ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      if (isHome && !isAuthenticated) ...[
+                        const SizedBox(height: AppSpacing.xl),
+                        Text(
+                          'Contoh penawaran',
+                          key: _contohPenawaran,
+                          style: AppTheme.editorialStyle(fontSize: 24),
+                        ),
+                        const SizedBox(height: AppSpacing.sm),
+                        for (final (nama, kategori, ikon) in const [
+                          (
+                            'Roti gandum',
+                            'Biji & roti',
+                            Icons.bakery_dining_outlined,
+                          ),
+                          ('Pisang', 'Buah', Icons.apple_outlined),
+                          ('Sayuran segar', 'Sayuran', Icons.eco_outlined),
+                        ]) ...[
+                          EditorialCard(
+                            padding: const EdgeInsets.all(4),
+                            child: ListTile(
+                              leading: Icon(ikon, color: AppColors.teal),
+                              title: Text(nama),
+                              subtitle: Text(kategori),
+                            ),
+                          ),
+                          const SizedBox(height: AppSpacing.sm),
                         ],
-                      ),
+                      ],
                     ],
                   ),
                 ),

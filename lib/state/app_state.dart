@@ -9,6 +9,7 @@ import '../services/api_client.dart';
 import '../services/api_config.dart';
 import '../services/nominatim_service.dart';
 import '../services/session_storage.dart';
+import '../services/shared_post_api.dart';
 import '../services/user_profile_api.dart';
 import '../services/user_profile_demo.dart';
 
@@ -59,11 +60,17 @@ class AppState extends ChangeNotifier {
     );
     _liveApi = liveApi ?? UserProfileApi(_apiClient);
     _demoApi = demoApi ?? UserProfileDemoService();
+    sharedPostApi = SharedPostApi(
+      baseUrlProvider: () => Uri.parse(_apiConfig.normalizedBaseUrl),
+      readToken: () => _token,
+      client: httpClient,
+    );
   }
 
   final SessionStorage _storage;
   final NominatimService _nominatim;
   late final TitikApiClient _apiClient;
+  late final SharedPostApi sharedPostApi;
   late final UserProfileGateway _liveApi;
   late final UserProfileGateway _demoApi;
 
@@ -325,16 +332,35 @@ class AppState extends ChangeNotifier {
   /// Fetches public offer pins for Peta Berbagi (`GET /api/locations/pins/`).
   Future<void> refreshMapPins() async {
     if (!isAuthenticated || _apiConfig.isLocalDemo) return;
+    final sessionToken = _token;
+    final ownOffers = _mapOwnOffers();
     final decoded = await _apiClient.getJson(
       '/api/locations/pins/',
       includeAuth: true,
     );
+    final offers = await ownOffers;
+    if (_token != sessionToken) return;
     if (decoded is List) {
       _mapPins = decoded
           .whereType<Map>()
           .map((row) => MapPin.fromJson(Map<String, dynamic>.from(row)))
           .toList(growable: false);
+      _offers = offers;
       notifyListeners();
+    }
+  }
+
+  Future<List<Penawaran>> _mapOwnOffers() async {
+    try {
+      final rows = await _apiClient.getAllPaginated(
+        '/api/posts/',
+        queryParameters: {'mine': '1'},
+      );
+      return rows.map(Penawaran.fromJson).toList(growable: false);
+    } on ApiException {
+      return const [];
+    } on FormatException {
+      return const [];
     }
   }
 

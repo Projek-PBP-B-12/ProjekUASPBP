@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../app_routes.dart';
 import '../models/penawaran.dart';
 import '../services/shared_post_api.dart';
+import '../state/app_state.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../widgets/left_drawer.dart';
@@ -13,6 +14,7 @@ import '../widgets/main_app_bar.dart';
 import '../widgets/penawaran_card.dart';
 import 'detail_penawaran.dart';
 import 'form_penawaran.dart';
+import 'peta_berbagi.dart';
 
 class PapanBerbagi extends StatefulWidget {
   const PapanBerbagi({
@@ -32,7 +34,10 @@ class PapanBerbagi extends StatefulWidget {
 
 class _PapanBerbagiState extends State<PapanBerbagi> {
   static const _jedaPencarian = Duration(milliseconds: 350);
-  late final SharedPostApi _api = widget.api ?? SharedPostApi();
+  late final AppState? _session = AppStateScope.maybeRead(context);
+  late final SharedPostApi _api =
+      widget.api ?? _session?.sharedPostApi ?? SharedPostApi();
+  int? get _userId => widget.userId ?? _session?.userId;
   final _kolomCari = TextEditingController();
   final _penawaran = <int, Penawaran>{};
   final _diproses = <int>{};
@@ -161,13 +166,24 @@ class _PapanBerbagiState extends State<PapanBerbagi> {
     (context) => DetailPenawaran(
       api: _api,
       ringkasan: penawaran,
-      userId: widget.userId,
-      onOpenMapForOffer: widget.onOpenMapForOffer,
+      userId: _userId,
+      onOpenMapForOffer:
+          widget.onOpenMapForOffer ?? (_session == null ? null : _bukaPeta),
       onTidakTersedia: () {
         if (mounted) _muat(mulaiUlang: true);
       },
     ),
   );
+
+  Future<void> _bukaPeta(String offerId) async {
+    final session = _session!;
+    session.focusOfferOnMap(offerId);
+    await Navigator.of(
+      context,
+    ).push<void>(MaterialPageRoute<void>(builder: (_) => const PetaBerbagi()));
+    session.focusOfferOnMap(null);
+    if (mounted) await _muat(mulaiUlang: true);
+  }
 
   Future<void> _bukaForm() =>
       _bukaHalaman((context) => FormPenawaran(api: _api));
@@ -246,8 +262,7 @@ class _PapanBerbagiState extends State<PapanBerbagi> {
                   if (indeks > penawaran.length) return _bagianBawah();
                   final item = penawaran[indeks - 1];
                   final menunggu = _diproses.contains(item.id);
-                  final sendiri =
-                      widget.userId != null && widget.userId == item.pemilikId;
+                  final sendiri = _userId != null && _userId == item.pemilikId;
                   return Padding(
                     padding: const EdgeInsets.only(bottom: 10),
                     child: PenawaranCard(
@@ -449,7 +464,7 @@ class _PapanBerbagiState extends State<PapanBerbagi> {
                 for (final pilihan in RadiusPenawaran.values)
                   PopupMenuItem(value: pilihan, child: Text(pilihan.label)),
               ],
-              child: _pilihanJarak(radius.label, dipilih: false),
+              child: _pilihanJarak(radius.label, Icons.radar_outlined),
             ),
             PopupMenuButton<UrutanPenawaran>(
               key: const ValueKey('urutan-penawaran'),
@@ -461,7 +476,7 @@ class _PapanBerbagiState extends State<PapanBerbagi> {
                 for (final pilihan in UrutanPenawaran.values)
                   PopupMenuItem(value: pilihan, child: Text(pilihan.label)),
               ],
-              child: _pilihanJarak(urutan.label, dipilih: _jarakTersedia),
+              child: _pilihanJarak(urutan.label, Icons.sort_rounded),
             ),
           ],
         ),
@@ -476,33 +491,30 @@ class _PapanBerbagiState extends State<PapanBerbagi> {
     );
   }
 
-  Widget _pilihanJarak(String label, {required bool dipilih}) => DecoratedBox(
-    decoration: ShapeDecoration(
-      color: dipilih ? AppColors.teal : AppColors.surface,
-      shape: StadiumBorder(
-        side: dipilih
-            ? BorderSide.none
-            : const BorderSide(color: AppColors.border),
+  Widget _pilihanJarak(String label, IconData icon) {
+    final warna = _jarakTersedia ? AppColors.tealDark : AppColors.textSecondary;
+    return Ink(
+      decoration: BoxDecoration(
+        color: _jarakTersedia ? AppColors.tealTint : AppColors.surface,
+        border: Border.all(color: AppColors.border),
+        borderRadius: BorderRadius.circular(8),
       ),
-    ),
-    child: Padding(
-      padding: EdgeInsets.symmetric(
-        horizontal: dipilih ? 12 : 13,
-        vertical: dipilih ? 6 : 7,
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 16, color: warna),
+          const SizedBox(width: 6),
+          Text(
+            label,
+            style: GayaBerbagi.isi(warna: warna, bobot: FontWeight.w600),
+          ),
+          const SizedBox(width: 4),
+          Icon(Icons.expand_more_rounded, size: 16, color: warna),
+        ],
       ),
-      child: Text(
-        label,
-        style: GayaBerbagi.isi(
-          warna: dipilih
-              ? AppColors.surface
-              : _jarakTersedia
-              ? AppColors.textPrimary
-              : AppColors.textSecondary,
-          bobot: dipilih ? FontWeight.w600 : FontWeight.w500,
-        ).copyWith(height: 1.25, letterSpacing: 0),
-      ),
-    ),
-  );
+    );
+  }
 
   Widget _chipKategori(KategoriPenawaran? kategori) {
     final dipilih = _kategori == kategori;

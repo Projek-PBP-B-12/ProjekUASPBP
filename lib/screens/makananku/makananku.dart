@@ -1,27 +1,33 @@
-// Makananku screen (UI Mockup)
-//
-// Versi minimal tanpa state dan integrasi backend.
-// Seluruh logika state, filter, sorting, dan aksi API ditandai TODO.
-
 import 'package:flutter/material.dart';
 
 import '../../app_routes.dart';
-// TODO: Aktifkan kembali saat menghubungkan model, API, dan AppState.
-// import '../../models/food_item.dart';
-// import '../../services/api_client.dart';
-// import '../../state/app_state.dart';
-
+import '../../models/food_item.dart';
+import '../../models/penawaran.dart';
+import '../../services/api_client.dart';
+import '../../services/food_api.dart';
+import '../../state/app_state.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_spacing.dart';
-import '../../theme/app_theme.dart';
-
 import '../../widgets/editorial_card.dart';
+import '../../widgets/food_artwork.dart';
 import '../../widgets/left_drawer.dart';
 import '../../widgets/main_app_bar.dart';
 import '../../widgets/section_header.dart';
 import '../../widgets/status_badge.dart';
+import '../form_penawaran.dart';
+import 'tambah_makanan.dart';
 
-class MakanankuScreen extends StatelessWidget {
+enum _Urutan {
+  kedaluwarsa('Kedaluwarsa terdekat'),
+  terjauh('Kedaluwarsa terjauh'),
+  nama('Nama A–Z'),
+  terbaru('Terbaru');
+
+  const _Urutan(this.label);
+  final String label;
+}
+
+class MakanankuScreen extends StatefulWidget {
   const MakanankuScreen({
     super.key,
     this.callbacks = const TitikRouteCallbacks(),
@@ -29,431 +35,317 @@ class MakanankuScreen extends StatelessWidget {
 
   final TitikRouteCallbacks callbacks;
 
-  // Data dummy sementara untuk kebutuhan mockup UI.
-  // TODO: Ganti dengan data dari AppStateScope.of(context).foods.
-  static const List<_MockFoodItem> _mockFoods = <_MockFoodItem>[
-    _MockFoodItem(
-      name: 'Bayam Organik',
-      category: 'Sayuran',
-      purchasedLabel: '2 hari lalu',
-      expiresLabel: 'Besok',
-      statusLabel: 'Tersimpan',
-      expiryBadge: 'Segera habis',
-      notes: 'Masih segar di rak bawah kulkas.',
-      isOffered: false,
-      isConsumed: false,
-    ),
-    _MockFoodItem(
-      name: 'Roti Gandum Utuh',
-      category: 'Roti & Kue',
-      purchasedLabel: '3 hari lalu',
-      expiresLabel: 'Hari ini',
-      statusLabel: 'Ditawarkan',
-      expiryBadge: 'Kedaluwarsa hari ini',
-      notes: 'Sisa 4 potong, masih tersegel rapi.',
-      isOffered: true,
-      isConsumed: false,
-    ),
-    _MockFoodItem(
-      name: 'Susu Almond 1L',
-      category: 'Minuman',
-      purchasedLabel: '5 hari lalu',
-      expiresLabel: '4 hari lagi',
-      statusLabel: 'Sudah habis',
-      expiryBadge: 'Habis',
-      notes: '',
-      isOffered: false,
-      isConsumed: true,
-    ),
-  ];
-
-  static const List<String> _filterLabels = <String>[
-    'Semua',
-    'Tersimpan',
-    'Ditawarkan',
-    'Sudah habis',
-  ];
-
-  static const List<String> _sortLabels = <String>[
-    'Kedaluwarsa terdekat',
-    'Kedaluwarsa terjauh',
-    'Nama A–Z',
-    'Terbaru',
-  ];
-
   @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.canvas,
-      appBar: const MainAppBar(title: 'TitikLapar'),
-      drawer: LeftDrawer(),
-      body: SafeArea(
-        bottom: false,
-        child: RefreshIndicator(
-          color: AppColors.teal,
-          onRefresh: () async {
-            // TODO: Panggil state.refreshFoods().
-          },
-          child: ListView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: AppSpacing.pagePadding.copyWith(bottom: AppSpacing.xxxl),
-            children: <Widget>[
-              SectionHeader(
-                title: 'Makananku',
-                subtitle:
-                    'Pantau inventori pribadi dan kelola makanan sebelum kedaluwarsa.',
-                trailing: Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    StatusBadge(
-                      label: '${_mockFoods.length} makanan',
-                      variant: StatusBadgeVariant.info,
-                    ),
-                    if (callbacks.onOpenAddFood != null) ...<Widget>[
-                      const SizedBox(height: AppSpacing.xs),
-                      TextButton.icon(
-                        onPressed: callbacks.onOpenAddFood,
-                        icon: const Icon(Icons.add_rounded, size: 16),
-                        label: const Text('Tambah'),
-                        style: TextButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: AppSpacing.sm,
-                            vertical: AppSpacing.xs,
-                          ),
-                          minimumSize: const Size(0, 32),
-                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-              const SizedBox(height: AppSpacing.lg),
+  State<MakanankuScreen> createState() => _MakanankuScreenState();
+}
 
-              // Search bar (UI mockup)
-              TextField(
-                onChanged: (_) {
-                  // TODO: Update state query pencarian.
-                },
-                textInputAction: TextInputAction.search,
-                style: AppTheme.bodyStyle(
-                  fontSize: 14,
-                  color: AppColors.textPrimary,
-                ),
-                decoration: const InputDecoration(
-                  hintText: 'Cari makanan...',
-                  prefixIcon: Icon(
-                    Icons.search_rounded,
-                    color: AppColors.textSecondary,
-                  ),
-                ),
-              ),
-              const SizedBox(height: AppSpacing.md),
+class _MakanankuScreenState extends State<MakanankuScreen> {
+  late final _session = AppStateScope.read(context);
+  late final _api = FoodApi(_session.apiClient);
+  late Future<List<FoodItem>> _foods = _api.list();
+  final _processing = <String>{};
+  String _query = '';
+  FoodStatus? _status;
+  _Urutan _sort = _Urutan.kedaluwarsa;
 
-              // Dropdown urutkan (UI mockup)
-              DropdownButtonFormField<String>(
-                initialValue: _sortLabels.first,
-                isExpanded: true,
-                decoration: InputDecoration(
-                  prefixIcon: const Icon(
-                    Icons.sort_rounded,
-                    color: AppColors.teal,
-                    size: 20,
-                  ),
-                  labelText: 'Urutkan',
-                  labelStyle: AppTheme.bodyStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.textSecondary,
-                  ),
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.md,
-                    vertical: 12,
-                  ),
-                ),
-                style: AppTheme.bodyStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.textPrimary,
-                ),
-                dropdownColor: AppColors.surface,
-                items: _sortLabels
-                    .map(
-                      (label) => DropdownMenuItem<String>(
-                        value: label,
-                        child: Text(label, overflow: TextOverflow.ellipsis),
-                      ),
-                    )
-                    .toList(),
-                onChanged: (_) {
-                  // TODO: Update state pengurutan.
-                },
-              ),
-              const SizedBox(height: AppSpacing.md),
+  Future<void> _refresh() async {
+    final request = _api.list();
+    setState(() => _foods = request);
+    try {
+      await request;
+    } on ApiException {
+      // FutureBuilder menampilkan pesan dan tombol coba lagi.
+    }
+  }
 
-              // Filter chips (UI mockup)
-              Wrap(
-                spacing: AppSpacing.sm,
-                runSpacing: AppSpacing.sm,
-                children: _filterLabels.map((label) {
-                  final isSelected = label == 'Semua';
-                  return ChoiceChip(
-                    label: Text(label),
-                    selected: isSelected,
-                    showCheckmark: false,
-                    labelStyle: AppTheme.bodyStyle(
-                      fontSize: 13,
-                      fontWeight:
-                          isSelected ? FontWeight.w600 : FontWeight.w500,
-                      color:
-                          isSelected ? AppColors.teal : AppColors.textPrimary,
-                    ),
-                    selectedColor: AppColors.tealTint,
-                    backgroundColor: AppColors.surface,
-                    side: BorderSide(
-                      color: isSelected ? AppColors.teal : AppColors.border,
-                    ),
-                    onSelected: (_) {
-                      // TODO: Update state filter status.
-                    },
-                  );
-                }).toList(),
-              ),
-              const SizedBox(height: AppSpacing.lg),
+  Future<void> _openForm([FoodItem? food]) async {
+    final edit = widget.callbacks.onEditFood;
+    final add = widget.callbacks.onOpenAddFood;
+    if (food != null && edit != null) {
+      edit(food);
+      return;
+    }
+    if (food == null && add != null) {
+      add();
+      return;
+    }
+    final saved = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(builder: (_) => TambahMakananScreen(initialItem: food)),
+    );
+    if (saved == true && mounted) await _refresh();
+  }
 
-              // Daftar kartu inventori (UI mockup)
-              ..._mockFoods.map(
-                (item) => Padding(
-                  padding: const EdgeInsets.only(bottom: AppSpacing.md),
-                  child: _MockFoodCard(item: item),
-                ),
-              ),
-            ],
-          ),
+  Future<void> _share(FoodItem food) async {
+    if (widget.callbacks.onShareFood case final callback?) {
+      callback(food);
+      return;
+    }
+    final result = await Navigator.of(context).push<HasilPenawaran>(
+      MaterialPageRoute(
+        builder: (_) => FormPenawaran(
+          api: _session.sharedPostApi,
+          makananAwalId: int.tryParse(food.id),
         ),
       ),
     );
+    if (result != null && mounted) await _refresh();
   }
-}
 
-class _MockFoodCard extends StatelessWidget {
-  const _MockFoodCard({required this.item});
+  Future<void> _read(FoodItem food) async {
+    if (widget.callbacks.onOpenFoodDetail case final callback?) {
+      callback(food);
+      return;
+    }
+    await showFoodDetail(context, food);
+  }
 
-  final _MockFoodItem item;
+  Future<void> _update(FoodItem food, Future<void> Function() action) async {
+    if (!_processing.add(food.id)) return;
+    setState(() {});
+    try {
+      await action();
+      if (mounted) await _refresh();
+    } on ApiException catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(error.message)));
+      }
+    } finally {
+      if (mounted) setState(() => _processing.remove(food.id));
+    }
+  }
+
+  Future<void> _confirmDelete(FoodItem food) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Hapus makanan?'),
+        content: Text('Hapus ${food.name} beserta penawarannya jika ada?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Hapus'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true && mounted) {
+      await _update(food, () => _api.delete(food));
+    }
+  }
+
+  List<FoodItem> _visible(List<FoodItem> foods) =>
+      foods.where((food) {
+        return (_status == null || food.status == _status) &&
+            '${food.name} ${food.category.label}'.toLowerCase().contains(
+              _query,
+            );
+      }).toList()..sort(
+        (a, b) => switch (_sort) {
+          _Urutan.kedaluwarsa => a.expiresAt.compareTo(b.expiresAt),
+          _Urutan.terjauh => b.expiresAt.compareTo(a.expiresAt),
+          _Urutan.nama => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
+          _Urutan.terbaru => b.createdAt.compareTo(a.createdAt),
+        },
+      );
 
   @override
-  Widget build(BuildContext context) {
-    return EditorialCard(
-      onTap: () {
-        // TODO: Buka detail sheet makanan (showFoodDetailSheet).
-      },
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              // Placeholder gambar makanan untuk mockup.
-              // TODO: Ganti dengan FoodArtwork saat model FoodItem sudah terhubung.
-              Container(
-                width: 72,
-                height: 72,
-                decoration: BoxDecoration(
-                  color: AppColors.tealTint,
-                  borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: AppColors.canvas,
+    appBar: const MainAppBar(title: 'TitikLapar'),
+    drawer: LeftDrawer(),
+    body: SafeArea(
+      child: RefreshIndicator(
+        onRefresh: _refresh,
+        child: FutureBuilder<List<FoodItem>>(
+          future: _foods,
+          builder: (context, snapshot) {
+            final foods = _visible(snapshot.data ?? const []);
+            return ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: AppSpacing.pagePadding,
+              children: [
+                SectionHeader(
+                  title: 'Makananku',
+                  subtitle: 'Pantau inventori pribadi dan tanggal kedaluwarsa.',
+                  trailing: TextButton.icon(
+                    onPressed: _openForm,
+                    icon: const Icon(Icons.add),
+                    label: const Text('Tambah'),
+                  ),
                 ),
-                child: const Icon(
-                  Icons.kitchen_outlined,
-                  color: AppColors.teal,
-                  size: 28,
+                const SizedBox(height: AppSpacing.lg),
+                TextField(
+                  onChanged: (value) =>
+                      setState(() => _query = value.trim().toLowerCase()),
+                  decoration: const InputDecoration(
+                    prefixIcon: Icon(Icons.search),
+                    hintText: 'Cari makanan…',
+                  ),
                 ),
-              ),
-              const SizedBox(width: AppSpacing.md),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Text(
-                      item.name,
-                      style: AppTheme.editorialStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.textPrimary,
-                        height: 1.25,
+                const SizedBox(height: AppSpacing.md),
+                DropdownButtonFormField<_Urutan>(
+                  initialValue: _sort,
+                  decoration: const InputDecoration(labelText: 'Urutkan'),
+                  items: [
+                    for (final item in _Urutan.values)
+                      DropdownMenuItem(value: item, child: Text(item.label)),
+                  ],
+                  onChanged: (value) {
+                    if (value != null) setState(() => _sort = value);
+                  },
+                ),
+                const SizedBox(height: AppSpacing.md),
+                Wrap(
+                  spacing: AppSpacing.sm,
+                  children: [
+                    for (final value in <FoodStatus?>[
+                      null,
+                      ...FoodStatus.values,
+                    ])
+                      ChoiceChip(
+                        label: Text(value?.label ?? 'Semua'),
+                        selected: _status == value,
+                        onSelected: (_) => setState(() => _status = value),
                       ),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      '${item.category} · dibeli ${item.purchasedLabel}',
-                      style: AppTheme.bodyStyle(
-                        fontSize: 13,
-                        color: AppColors.textSecondary,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      'Kedaluwarsa: ${item.expiresLabel}',
-                      style: AppTheme.bodyStyle(
-                        fontSize: 12,
-                        color: AppColors.textSecondary,
-                      ),
-                    ),
                   ],
                 ),
-              ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.md),
-          Wrap(
-            spacing: AppSpacing.sm,
-            runSpacing: AppSpacing.xs,
-            children: <Widget>[
-              StatusBadge(
-                label: item.statusLabel,
-                variant: StatusBadgeVariant.info,
-              ),
-              StatusBadge(
-                label: item.expiryBadge,
-                variant: item.isConsumed
-                    ? StatusBadgeVariant.neutral
-                    : StatusBadgeVariant.warning,
-              ),
-            ],
-          ),
-          if (item.notes.isNotEmpty) ...<Widget>[
-            const SizedBox(height: AppSpacing.sm),
-            Text(
-              item.notes,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: AppTheme.bodyStyle(
-                fontSize: 13,
-                color: AppColors.textSecondary,
-                height: 1.45,
-              ),
+                const SizedBox(height: AppSpacing.md),
+                if (snapshot.connectionState == ConnectionState.waiting)
+                  const Center(child: CircularProgressIndicator())
+                else if (snapshot.hasError) ...[
+                  Text(
+                    snapshot.error is ApiException
+                        ? (snapshot.error! as ApiException).message
+                        : 'Makanan gagal dimuat.',
+                  ),
+                  TextButton(
+                    onPressed: _refresh,
+                    child: const Text('Coba lagi'),
+                  ),
+                ] else if (foods.isEmpty)
+                  Text(
+                    _query.isEmpty && _status == null
+                        ? 'Belum ada makanan.'
+                        : 'Tidak ada makanan yang cocok.',
+                  )
+                else
+                  for (final food in foods) ...[
+                    _card(food),
+                    const SizedBox(height: AppSpacing.md),
+                  ],
+              ],
+            );
+          },
+        ),
+      ),
+    ),
+  );
+
+  Widget _card(FoodItem food) {
+    final busy = _processing.contains(food.id);
+    return EditorialCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          InkWell(
+            onTap: () => _read(food),
+            child: FoodArtwork(
+              category: food.category,
+              photoUrl: food.normalizedPhotoUrl,
+              height: 112,
             ),
-          ],
-          const SizedBox(height: AppSpacing.md),
-          const Divider(height: 1),
-          const SizedBox(height: AppSpacing.md),
-          Wrap(
-            spacing: AppSpacing.sm,
-            runSpacing: AppSpacing.sm,
-            children: <Widget>[
-              FilledButton.icon(
-                onPressed: () {
-                  // TODO: Panggil state.changeFoodStatus().
-                },
-                icon: Icon(
-                  item.isConsumed
-                      ? Icons.restore_rounded
-                      : Icons.check_rounded,
-                  size: 16,
-                ),
-                label: Text(item.isConsumed ? 'Simpan Kembali' : 'Konsumsi'),
-                style: FilledButton.styleFrom(
-                  backgroundColor:
-                      item.isConsumed ? AppColors.olive : AppColors.tealTint,
-                  foregroundColor: AppColors.tealDeep,
-                  minimumSize: const Size(0, 38),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.md,
-                    vertical: 8,
-                  ),
-                  textStyle: AppTheme.bodyStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-              if (!item.isOffered && !item.isConsumed)
-                OutlinedButton.icon(
-                  onPressed: () {
-                    // TODO: Panggil callbacks.onShareFood.
-                  },
-                  icon: const Icon(Icons.ios_share_rounded, size: 16),
-                  label: const Text('Bagikan'),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: AppColors.teal,
-                    side: const BorderSide(color: AppColors.teal, width: 1),
-                    minimumSize: const Size(0, 38),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.md,
-                      vertical: 8,
-                    ),
-                    textStyle: AppTheme.bodyStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              OutlinedButton.icon(
-                onPressed: () {
-                  // TODO: Buka detail makanan.
-                },
-                icon: const Icon(Icons.visibility_outlined, size: 16),
-                label: const Text('Detail'),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: AppColors.textPrimary,
-                  minimumSize: const Size(0, 38),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.md,
-                    vertical: 8,
-                  ),
-                  textStyle: AppTheme.bodyStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-              OutlinedButton.icon(
-                onPressed: () {
-                  // TODO: Buka halaman edit makanan.
-                },
-                icon: const Icon(Icons.edit_outlined, size: 16),
-                label: const Text('Edit'),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: AppColors.textPrimary,
-                  minimumSize: const Size(0, 38),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.md,
-                    vertical: 8,
-                  ),
-                  textStyle: AppTheme.bodyStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ],
           ),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(food.name),
+            subtitle: Text('${food.category.label} · ${food.statusLabel}'),
+            onTap: () => _read(food),
+            trailing: PopupMenuButton<String>(
+              enabled: !busy,
+              onSelected: (action) {
+                switch (action) {
+                  case 'edit':
+                    _openForm(food);
+                  case 'stored':
+                    _update(
+                      food,
+                      () => _api.changeStatus(food, FoodStatus.stored),
+                    );
+                  case 'consumed':
+                    _update(
+                      food,
+                      () => _api.changeStatus(food, FoodStatus.consumed),
+                    );
+                  case 'delete':
+                    _confirmDelete(food);
+                }
+              },
+              itemBuilder: (_) => [
+                const PopupMenuItem(value: 'edit', child: Text('Edit makanan')),
+                if (food.status != FoodStatus.consumed)
+                  const PopupMenuItem(
+                    value: 'consumed',
+                    child: Text('Tandai habis'),
+                  ),
+                if (food.status != FoodStatus.stored)
+                  const PopupMenuItem(
+                    value: 'stored',
+                    child: Text('Simpan kembali'),
+                  ),
+                const PopupMenuItem(
+                  value: 'delete',
+                  child: Text('Hapus makanan'),
+                ),
+              ],
+            ),
+          ),
+          StatusBadge(
+            label: food.status.label,
+            variant: StatusBadgeVariant.neutral,
+          ),
+          if (food.status == FoodStatus.stored && !food.isExpired)
+            TextButton.icon(
+              onPressed: busy ? null : () => _share(food),
+              icon: const Icon(Icons.volunteer_activism_outlined),
+              label: const Text('Tawarkan'),
+            ),
         ],
       ),
     );
   }
 }
 
-class _MockFoodItem {
-  const _MockFoodItem({
-    required this.name,
-    required this.category,
-    required this.purchasedLabel,
-    required this.expiresLabel,
-    required this.statusLabel,
-    required this.expiryBadge,
-    required this.notes,
-    required this.isOffered,
-    required this.isConsumed,
-  });
-
-  final String name;
-  final String category;
-  final String purchasedLabel;
-  final String expiresLabel;
-  final String statusLabel;
-  final String expiryBadge;
-  final String notes;
-  final bool isOffered;
-  final bool isConsumed;
-}
+Future<void> showFoodDetail(BuildContext context, FoodItem food) =>
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => SafeArea(
+        child: SingleChildScrollView(
+          padding: AppSpacing.pagePadding,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              FoodArtwork(
+                category: food.category,
+                photoUrl: food.normalizedPhotoUrl,
+              ),
+              const SizedBox(height: AppSpacing.md),
+              SectionHeader(
+                title: food.name,
+                subtitle: '${food.category.label} · ${food.status.label}',
+              ),
+              const SizedBox(height: AppSpacing.md),
+              Text('Tanggal beli: ${food.purchasedLabel}'),
+              Text('Kedaluwarsa: ${food.expiresLabel}'),
+              if (food.notes.isNotEmpty) Text(food.notes),
+            ],
+          ),
+        ),
+      ),
+    );
