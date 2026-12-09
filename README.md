@@ -207,7 +207,7 @@ Berikut alur pengintegrasian data antara aplikasi mobile dan backend web PWS:
 
 - **Tautan Situs Web (PWS)**: https://justin-evan-titiklapar.pws.cs.ui.ac.id/
 - **Tautan APK (GitHub Release)**: https://github.com/Projek-PBP-B-12/ProjekUASPBP/releases/tag/v1.0.1
-- **Tautan APK (Bitrise Public Install Page)**: https://app.bitrise.io/app/439b15b8-7f78-41b5-a89a-28cfd9c1fe3d/installable-artifacts/b87dcef5f17aea69/public-install-page/9cb4cb433e5342d02c5c27f601875f79
+- **Tautan APK (Bitrise Public Install Page)**: https://app.bitrise.io/app/439b15b8-7f78-41b5-a89a-28cfd9c1fe3d/installable-artifacts/f03121f168d527da/public-install-page/b19fa9659d20bf46c17991d8ad673371
 - **Tautan Video Promosi (Bonus — Mobile & Web)**: https://www.instagram.com/reel/DgsryMHz3p5/?avpt=MWl0MDJ2YXZlZjVxdQ==
 
 ---
