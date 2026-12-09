@@ -20,6 +20,7 @@ import 'package:projekuaspbp/screens/profile/edit_profil_screen.dart';
 import 'package:projekuaspbp/theme/app_spacing.dart';
 import 'package:projekuaspbp/theme/app_theme.dart';
 import 'package:projekuaspbp/widgets/left_drawer.dart';
+import 'package:projekuaspbp/widgets/peta_kanvas.dart';
 import 'package:projekuaspbp/services/api_config.dart';
 import 'package:projekuaspbp/services/session_storage.dart';
 import 'package:projekuaspbp/state/app_state.dart';
@@ -427,4 +428,60 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  test('ProyeksiMercator memetakan arah koordinat dan round-trip secara presisi', () {
+    const p = ProyeksiMercator(
+      centerLat: -6.3645,
+      centerLon: 106.8286,
+      zoom: 14,
+      viewportSize: Size(400, 800),
+    );
+    final pusat = p.latLonToViewport(-6.3645, 106.8286);
+    expect(pusat.dx, closeTo(200, 0.01));
+    expect(pusat.dy, closeTo(800 * 0.44, 0.01));
+
+    // Titik lebih utara -> dy lebih kecil; lebih timur -> dx lebih besar.
+    final utaraTimur = p.latLonToViewport(-6.3545, 106.8386);
+    expect(utaraTimur.dy, lessThan(pusat.dy));
+    expect(utaraTimur.dx, greaterThan(pusat.dx));
+
+    // Round-trip world <-> lat/lon presisi.
+    final world = ProyeksiMercator.latLonToWorld(-6.3645, 106.8286, 15);
+    final back = ProyeksiMercator.worldToLatLon(world, 15);
+    expect(back.lat, closeTo(-6.3645, 1e-6));
+    expect(back.lon, closeTo(106.8286, 1e-6));
+
+    // Skala meter nyata pada ekuator/Depok (~9.5 m/px di zoom 14 -> 2000m ~210px).
+    final radius2km = p.metersToPixels(2000);
+    expect(radius2km, inInclusiveRange(190, 230));
+  });
+
+  testWidgets('PetaBerbagi menampilkan kontrol zoom dan atribusi OpenStreetMap', (
+    tester,
+  ) async {
+    final state = AppState(
+      initialConfig: const ApiConfig(mode: ApiMode.localDemo),
+      storage: MemorySessionStorage(),
+    );
+    await state.login(username: 'nadia', password: 'TitikLapar2026!');
+
+    await tester.pumpWidget(
+      AppStateScope(
+        state: state,
+        child: MaterialApp(theme: AppTheme.light, home: const PetaBerbagi()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(LapisanTilePeta), findsOneWidget);
+    expect(find.text('© OpenStreetMap contributors'), findsOneWidget);
+    expect(find.byKey(const Key('map-zoom-in-btn')), findsOneWidget);
+    expect(find.byKey(const Key('map-zoom-out-btn')), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('map-zoom-in-btn')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('map-zoom-out-btn')));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
 }
