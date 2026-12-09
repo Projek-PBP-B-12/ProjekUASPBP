@@ -286,3 +286,55 @@ Justin menentukan aturan akses dan tampilan yang diinginkan, mengirim tangkapan 
 - **Build lokal.** Build Flutter Web release dan Gradle `assembleRelease` berhasil. APK lokal memakai tanda tangan debug sesuai pengaturan proyek.
 
 Untuk mengulang pemeriksaan lokal, jalankan `flutter test` dan `dart analyze` dari direktori repositori Flutter.
+
+### Notification_Muh. Agra Putra Davyza Chaniago
+ 
+#### Alat, tujuan, dan ruang lingkup
+ 
+Disclosure ini mencakup pekerjaan Muh. Agra Putra Davyza Chaniago pada modul Notification, yaitu halaman Notifikasi pada aplikasi Flutter, penambahan pengingat **Hari H** pada backend Django, dan pembaruan frame Notifikasi pada desain Figma. Claude (Anthropic) digunakan untuk membaca struktur proyek dan kode yang sudah ada, menjelaskan konsep yang digunakan dalam Tutorial 7–10, memandu penulisan kode Dart secara bertahap, meninjau hasil kode sebelum commit, menulis perubahan backend beserta tesnya, serta memperbarui desain Figma melalui connector Figma.
+ 
+Claude berkontribusi pada perubahan berikut.
+ 
+- **Model dan integrasi badge.** Memandu pembuatan model `AppNotification` dan enum `EmailStatus` yang diselaraskan dengan `NotificationSerializer` pada Django, termasuk label **Hari H** untuk `reminder_days = 0`. Membantu mengaktifkan `StatusBadge.fromEmailStatus` yang sebelumnya masih berupa TODO. [Dokumentasi API Notification](https://github.com/Projek-PBP-B-12/ProjekUTSPBP/blob/main/notification/API.md)
+- **Halaman Notifikasi.** Memandu implementasi `FutureBuilder` dengan keadaan memuat, gagal, kosong, dan berisi data sesuai pola `ProjectListScreen` pada Tutorial 10. Memandu pembuatan widget `NotificationCard`, header jumlah notifikasi belum dibaca, filter **Semua / Belum dibaca**, aksi **Tandai sudah dibaca**, dan `RefreshIndicator`. Tampilan kartu mengikuti teks dan format tanggal pada `templates/notification/list.html`.
+- **Lapisan layanan.** Memandu pembuatan `NotificationApi` untuk empat endpoint `/api/notifications/` menggunakan `TitikApiClient`. Selama modul autentikasi belum tersedia, halaman menggunakan data contoh (`notification_dummy.dart`) dengan bentuk JSON yang sama dengan respons API. Penyambungan halaman ke API setelah login tersedia dikerjakan oleh Justin pada commit integrasi PWS.
+- **Pengingat Hari H pada backend.** Menulis perubahan pada `notification/views.py`, `notification/models.py`, migrasi `0004_notification_reminder_hari_h`, template daftar notifikasi, perintah `send_food_reminders`, tes, dan dokumentasi agar pengingat juga dibuat pada hari kedaluwarsa dengan kalimat "kedaluwarsa hari ini".
+- **Desain Figma.** Membuat frame *12 Notifikasi (implementasi Flutter)* di samping frame lama agar desain kelompok sesuai dengan tampilan yang diimplementasikan. Frame lama tidak diubah.
+ 
+#### Strategi prompt dan tinjauan pengguna
+ 
+Agra meminta penjelasan terlebih dahulu dan pengerjaan bertahap agar setiap bagian kode dapat dipahami. Kode Flutter diketik sendiri oleh Agra, kemudian Agra menjalankan `dart format`, `flutter analyze`, dan pengujian di Chrome. Claude membaca berkas dan `git diff` di perangkat Agra untuk meninjau hasilnya sebelum commit. Seluruh `git add`, `commit`, `push`, dan pembuatan Pull Request dilakukan secara manual oleh Agra, dengan pemecahan menjadi 14 commit pada PR #4 (Flutter) dan empat commit fitur Hari H pada PR #44 (Django).
+ 
+| Contoh instruksi yang diparafrasakan | Acuan pemeriksaan |
+| --- | --- |
+| Jelaskan struktur proyek, lalu pandu pengerjaan modul secara bertahap. Commit dilakukan sendiri. | Isi berkas dan `git diff` diperiksa pada setiap langkah sebelum commit. |
+| Sesuaikan implementasi dengan tutorial yang diberikan dan versi website yang sudah ada. | Nama field JSON terhadap `notification/serializers.py`, teks dan format tanggal terhadap `templates/notification/list.html`, serta pola kode terhadap Tutorial 10. |
+| Tambahkan pengingat pada hari kedaluwarsa (Hari H). | Hasil tes Django, label "Hari H" pada halaman web, dan label pada aplikasi Flutter. |
+| Perbarui desain Figma agar sesuai dengan tampilan yang sudah diimplementasikan. | Tangkapan layar frame Figma dibandingkan dengan tampilan aplikasi di Chrome. |
+ 
+Keputusan berikut ditentukan oleh Agra setelah membandingkan pilihan yang tersedia:
+ 
+- Pengerjaan login ditunda dan halaman menggunakan data contoh, agar modul Notification dapat diselesaikan tanpa menunggu modul UserProfile.
+- Tombol **Perbarui Pengingat** pada Figma tidak diimplementasikan, karena server sudah membuat pengingat setiap kali daftar notifikasi dibuka. Fungsi tersebut digantikan oleh `RefreshIndicator`.
+- Tampilan kartu notifikasi mengikuti gaya website, bukan frame Figma sebelumnya.
+ 
+#### Keterbatasan bantuan AI dan perbaikan berdasarkan temuan
+ 
+| Temuan | Koreksi dan verifikasi |
+| --- | --- |
+| **Nama field JSON awalnya diperkirakan dari README.** Claude menyebut `food` dan `expiration_date` sebelum membaca kode backend. | Setelah `NotificationSerializer` pada repository website dibaca, nama yang benar adalah `food_item` dan `expiry_date`. Model diperbaiki sebelum commit pertama. |
+| **Salinan lokal repository website belum mutakhir.** Folder lokal belum memiliki API DRF yang sudah berjalan di PWS. | Kode terbaru dibaca langsung dari GitHub dan folder lokal diperbarui dengan `git pull` sebelum perubahan backend dibuat, agar tidak terjadi konflik. |
+| **Angka `0` bernilai *False* pada template Django.** Kondisi `{% if notification.reminder_days %}` menyebabkan label "Hari H" tidak pernah ditampilkan. | Kondisi diganti menjadi `is not None`. Tiga tes baru ditambahkan untuk judul dan pesan Hari H, pengiriman email, dan label pada halaman. Dua tes lama disesuaikan. |
+| **Filter "Belum dibaca" tidak mengubah daftar.** Perulangan kartu masih menggunakan `daftar`, bukan hasil penyaringan `ditampilkan`. | Ditemukan saat peninjauan kode, diperbaiki, lalu diperiksa kembali di Chrome. |
+| **`dart format` pada `status_badge.dart` milik anggota lain mengubah format hampir seluruh berkas.** | Seluruh branch lain diperiksa dan tidak ada yang sedang mengubah berkas tersebut, sehingga tidak berisiko konflik. Perubahan format dicatat pada pesan commit. |
+| **Sisa `throw UnimplementedError()` menimbulkan *dead code*, dan label tahap sempat ditampilkan sebagai "H-0".** | Baris `throw` dihapus dan `categoryLabel` diubah menggunakan `switch` agar nilai `0` ditampilkan sebagai "Hari H". |
+| **Lingkungan Claude tidak memiliki Flutter SDK maupun browser untuk Playwright.** Sebanyak 35 tes browser Django mengalami error di lingkungan tersebut. | `flutter analyze` dan `flutter run` dijalankan oleh Agra di perangkat lokal. Error tes browser sudah muncul sebelum perubahan dibuat sehingga tidak disebabkan oleh fitur Hari H. |
+ 
+#### Bukti pengujian
+ 
+- **Flutter.** `flutter analyze` dijalankan pada berkas yang diubah sebelum commit. Pengujian di Chrome mencakup tampilan empat kartu contoh (Hari H, H-1, H-3, dan H-7) beserta status baca, filter **Semua / Belum dibaca**, catatan status baca, dan aksi **Tandai sudah dibaca**.
+- **Django.** Seluruh 456 tes website dijalankan, baik pada branch fitur maupun setelah digabungkan ke `main`. Semua tes lulus kecuali 35 tes browser yang memerlukan Chrome. `makemigrations --check` tidak menemukan perubahan model yang belum memiliki migrasi. Perubahan digabungkan melalui PR #44, lalu `main` digabungkan ke `pws-branch` yang memicu deployment otomatis ke PWS.
+- **Figma.** Frame *12 Notifikasi (implementasi Flutter)* diperiksa melalui tangkapan layar dan dibandingkan dengan tampilan aplikasi di Chrome.
+ 
+Untuk mengulang pemeriksaan lokal, jalankan `flutter analyze` dari direktori repository Flutter dan `python manage.py test notification` dari direktori repository Django.
+ 
